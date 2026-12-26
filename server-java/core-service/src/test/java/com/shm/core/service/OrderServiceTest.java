@@ -19,6 +19,7 @@ import com.shm.core.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.redisson.api.RLock;
@@ -512,6 +513,106 @@ class OrderServiceTest {
                 orderService.cancel(1L, 99L));
 
         assertEquals(ErrorCode.NOT_OWNER.getCode(), ex.getCode());
+    }
+
+    // ============================================================
+    // 双向面交确认（Batch 1）
+    // ============================================================
+
+    @Test
+    void initiateMet_pending_shouldSetMetPendingAndInitiator() {
+        Order o = buildOrder(1L, 100L, 1L, 10L, "pending");
+        when(orderRepo.findByIdForUpdate(1L)).thenReturn(o);
+        Order updated = buildOrder(1L, 100L, 1L, 10L, "met_pending");
+        updated.setMetInitiatedBy(1L);
+        when(orderRepo.findById(1L)).thenReturn(updated);
+
+        Map<String, Object> result = orderService.initiateMet(1L, 1L);
+
+        assertEquals("met_pending", result.get("status"));
+        assertEquals(1L, result.get("met_initiated_by"));
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepo).updateStatus(captor.capture());
+        assertEquals("met_pending", captor.getValue().getStatus());
+        assertEquals(1L, captor.getValue().getMetInitiatedBy());
+        verify(notificationRepo).insert(argThat(n -> n.getUserId().equals(10L)
+                && "面交确认请求".equals(n.getTitle())));
+    }
+
+    @Test
+    void initiateMet_sameInitiatorAgain_shouldThrowOrderStatusInvalid() {
+        Order o = buildOrder(1L, 100L, 1L, 10L, "met_pending");
+        o.setMetInitiatedBy(1L);
+        when(orderRepo.findByIdForUpdate(1L)).thenReturn(o);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> orderService.initiateMet(1L, 1L));
+
+        assertEquals(ErrorCode.ORDER_STATUS_INVALID.getCode(), ex.getCode());
+    }
+
+    @Test
+    void initiateMet_otherPartyAutoConfirm_shouldUpdateToMetAndNotifyInitiator() {
+        Order o = buildOrder(1L, 100L, 1L, 10L, "met_pending");
+        o.setMetInitiatedBy(1L);
+        when(orderRepo.findByIdForUpdate(1L)).thenReturn(o);
+        Order updated = buildOrder(1L, 100L, 1L, 10L, "met");
+        when(orderRepo.findById(1L)).thenReturn(updated);
+
+        Map<String, Object> result = orderService.initiateMet(1L, 10L);
+
+        assertEquals("met", result.get("status"));
+        verify(orderRepo).clearMetInitiatedBy(1L);
+        verify(notificationRepo).insert(argThat(n -> n.getUserId().equals(1L)
+                && "面交已确认".equals(n.getTitle())));
+    }
+
+    @Test
+    void cancelMetPending_byInitiator_shouldRevertToPending() {
+        Order o = buildOrder(1L, 100L, 1L, 10L, "met_pending");
+        o.setMetInitiatedBy(1L);
+        when(orderRepo.findByIdForUpdate(1L)).thenReturn(o);
+        Order updated = buildOrder(1L, 100L, 1L, 10L, "pending");
+        when(orderRepo.findById(1L)).thenReturn(updated);
+
+        Map<String, Object> result = orderService.cancelMetPending(1L, 1L);
+
+        assertEquals("pending", result.get("status"));
+        verify(orderRepo).clearMetInitiatedBy(1L);
+        verify(notificationRepo).insert(argThat(n -> n.getUserId().equals(10L)
+                && "面交请求已撤回".equals(n.getTitle())));
+    }
+
+    @Test
+    void confirmMet_byOtherParty_shouldNotifyInitiator() {
+        Order o = buildOrder(1L, 100L, 1L, 10L, "met_pending");
+        o.setMetInitiatedBy(10L);
+        when(orderRepo.findByIdForUpdate(1L)).thenReturn(o);
+        Order updated = buildOrder(1L, 100L, 1L, 10L, "met");
+        when(orderRepo.findById(1L)).thenReturn(updated);
+
+        Map<String, Object> result = orderService.confirmMet(1L, 1L);
+
+        assertEquals("met", result.get("status"));
+        verify(orderRepo).clearMetInitiatedBy(1L);
+        verify(notificationRepo).insert(argThat(n -> n.getUserId().equals(10L)
+                && "面交已确认".equals(n.getTitle())));
+    }
+
+    @Test
+    void cancel_metPending_shouldClearMetInitiatedBy() {
+        Order o = buildOrder(1L, 100L, 1L, 10L, "met_pending");
+        o.setMetInitiatedBy(1L);
+        when(orderRepo.findByIdForUpdate(1L)).thenReturn(o);
+        Order updated = buildOrder(1L, 100L, 1L, 10L, "cancelled");
+        updated.setCancelledBy("buyer");
+        when(orderRepo.findById(1L)).thenReturn(updated);
+
+        Map<String, Object> result = orderService.cancel(1L, 1L);
+
+        assertEquals("cancelled", result.get("status"));
+        verify(orderRepo).clearMetInitiatedBy(1L);
+        verify(productRepo).updateStatus(100L, "active");
     }
 
     // ---- 辅助 ----

@@ -274,6 +274,80 @@ class OrderRepositoryIntegrationTest {
         assertTrue(orders.isEmpty());
     }
 
+    // ---- 双向面交字段（Batch 1） ----
+
+    @Test
+    @org.junit.jupiter.api.Order(13)
+    @Transactional
+    void shouldListByUserRoleReturnMetInitiatedBy() {
+        ensureUsers();
+        Product product = createTestProduct(testSeller.getId(), "订单测试商品J");
+        Order order = buildOrder(product.getId(), testBuyer.getId(), testSeller.getId(), "order_test_J_001");
+        orderMapper.insert(order);
+        orderMapper.updateStatus(Order.builder().id(order.getId())
+                .status("met_pending").metInitiatedBy(testBuyer.getId()).build());
+
+        List<Order> rows = orderMapper.listByUserRole(testBuyer.getId(), "buyer", "met_pending", 0, 10);
+        assertEquals(1, rows.size());
+        assertEquals(testBuyer.getId(), rows.get(0).getMetInitiatedBy());
+    }
+
+    @Test
+    @org.junit.jupiter.api.Order(14)
+    @Transactional
+    void shouldFindByIdempotentKeyReturnMetInitiatedBy() {
+        ensureUsers();
+        Product product = createTestProduct(testSeller.getId(), "订单测试商品K");
+        String key = "order_test_K_" + testBuyer.getId() + "_" + product.getId();
+        Order order = buildOrder(product.getId(), testBuyer.getId(), testSeller.getId(), key);
+        orderMapper.insert(order);
+        orderMapper.updateStatus(Order.builder().id(order.getId())
+                .status("met_pending").metInitiatedBy(testSeller.getId()).build());
+
+        Order found = orderMapper.findByIdempotentKey(key);
+        assertNotNull(found);
+        assertEquals(testSeller.getId(), found.getMetInitiatedBy());
+    }
+
+    @Test
+    @org.junit.jupiter.api.Order(15)
+    @Transactional
+    void shouldUpdateStatusPartialNotClearOtherFields() {
+        ensureUsers();
+        Product product = createTestProduct(testSeller.getId(), "订单测试商品L");
+        Order order = buildOrder(product.getId(), testBuyer.getId(), testSeller.getId(), "order_test_L_001");
+        orderMapper.insert(order);
+        orderMapper.updateStatus(Order.builder().id(order.getId())
+                .status("met_pending").metInitiatedBy(testBuyer.getId())
+                .metAt(java.time.LocalDateTime.now()).build());
+
+        // 只更新 status，不应清空 met_initiated_by / met_at
+        orderMapper.updateStatus(Order.builder().id(order.getId()).status("met").build());
+
+        Order found = orderMapper.findById(order.getId());
+        assertEquals("met", found.getStatus());
+        assertEquals(testBuyer.getId(), found.getMetInitiatedBy());
+        assertNotNull(found.getMetAt());
+    }
+
+    @Test
+    @org.junit.jupiter.api.Order(16)
+    @Transactional
+    void shouldClearMetInitiatedBy() {
+        ensureUsers();
+        Product product = createTestProduct(testSeller.getId(), "订单测试商品M");
+        Order order = buildOrder(product.getId(), testBuyer.getId(), testSeller.getId(), "order_test_M_001");
+        orderMapper.insert(order);
+        orderMapper.updateStatus(Order.builder().id(order.getId())
+                .status("met_pending").metInitiatedBy(testBuyer.getId()).build());
+
+        assertEquals(1, orderMapper.clearMetInitiatedBy(order.getId()));
+
+        Order found = orderMapper.findById(order.getId());
+        assertEquals("met_pending", found.getStatus());
+        assertNull(found.getMetInitiatedBy());
+    }
+
     // ---- helpers ----
 
     private Order buildOrder(Long productId, Long buyerId, Long sellerId, String idempotentKey) {

@@ -23,10 +23,26 @@ public interface OrderMapper {
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(Order order);
 
-    @Update("UPDATE orders SET status = #{status}, cancelled_by = #{cancelledBy}, met_initiated_by = #{metInitiatedBy}, met_at = #{metAt}, confirmed_at = #{confirmedAt} WHERE id = #{id}")
+    /**
+     * 动态更新订单状态字段：仅更新非 null 字段，避免部分更新时把其它列覆盖为 NULL。
+     * 需要显式清空 met_initiated_by 时调用 {@link #clearMetInitiatedBy(Long)}。
+     */
+    @Update("<script>" +
+            "UPDATE orders <set>" +
+            "<if test='status != null'>status = #{status},</if>" +
+            "<if test='cancelledBy != null'>cancelled_by = #{cancelledBy},</if>" +
+            "<if test='metInitiatedBy != null'>met_initiated_by = #{metInitiatedBy},</if>" +
+            "<if test='metAt != null'>met_at = #{metAt},</if>" +
+            "<if test='confirmedAt != null'>confirmed_at = #{confirmedAt},</if>" +
+            "updated_at = NOW()" +
+            "</set> WHERE id = #{id}</script>")
     int updateStatus(Order order);
 
-    @Select("SELECT id, product_id, buyer_id, seller_id, status, cancelled_by, idempotent_key, product_snapshot, met_at, confirmed_at, created_at, updated_at FROM orders WHERE idempotent_key = #{key}")
+    /** 显式清空面交发起人标记（确认面交 / 撤回 / 取消订单） */
+    @Update("UPDATE orders SET met_initiated_by = NULL, updated_at = NOW() WHERE id = #{id}")
+    int clearMetInitiatedBy(@Param("id") Long id);
+
+    @Select("SELECT id, product_id, buyer_id, seller_id, status, cancelled_by, met_initiated_by, idempotent_key, product_snapshot, met_at, confirmed_at, created_at, updated_at FROM orders WHERE idempotent_key = #{key}")
     Order findByIdempotentKey(String key);
 
     /**
@@ -49,6 +65,6 @@ public interface OrderMapper {
     /**
      * 超时取消订单（Phase 14）
      */
-    @Update("UPDATE orders SET status = 'cancelled', cancelled_by = #{cancelledBy}, updated_at = NOW() WHERE id = #{id}")
+    @Update("UPDATE orders SET status = 'cancelled', cancelled_by = #{cancelledBy}, met_initiated_by = NULL, updated_at = NOW() WHERE id = #{id}")
     int cancelTimeout(@Param("id") Long id, @Param("cancelledBy") String cancelledBy);
 }

@@ -3,12 +3,13 @@ package com.shm.common.model.enums;
 import lombok.Getter;
 
 /**
- * 订单状态（与 MySQL ENUM('pending','met','completed','cancelled','disputed','timeout') 完全一致）
+ * 订单状态（与 V005__alter_orders_met_pending.sql 保持一致）
  */
 @Getter
 public enum OrderStatus {
 
     PENDING("pending"),
+    MET_PENDING("met_pending"),
     MET("met"),
     COMPLETED("completed"),
     CANCELLED("cancelled"),

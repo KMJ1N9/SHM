@@ -6,6 +6,7 @@ import com.shm.common.constant.RedisKeys;
 import com.shm.common.exception.BusinessException;
 import com.shm.common.exception.ErrorCode;
 import com.shm.common.model.dto.order.CreateOrderRequest;
+import com.shm.common.model.enums.OrderStatus;
 import com.shm.common.model.entity.Notification;
 import com.shm.common.model.entity.Order;
 import com.shm.common.model.entity.Product;
@@ -34,14 +35,14 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 订单服务（与 Node.js services/order.js 行为完全一致）
+ * 订单服务（Java 后端为唯一基准，采用面交双向确认机制）
  *
  * <p>处理订单创建、列表、详情、面交确认、收货确认、取消。
  *
- * <p>订单状态机：
+ * <p>订单状态机（双方同时发起面交时自动确认）：
  * <pre>
- *   pending → met → completed
- *   pending → cancelled
+ *   pending ↔ met_pending → met → completed
+ *   pending / met_pending → cancelled
  *   met → cancelled (仅买家)
  * </pre>
  *
@@ -267,7 +268,7 @@ public class OrderService {
         }
 
         // 如果状态已是 met_pending 且对方发起 → 直接确认（双方都点了面交）
-        if ("met_pending".equals(order.getStatus())) {
+        if (OrderStatus.MET_PENDING.getValue().equals(order.getStatus())) {
             Long otherParty = order.getBuyerId().equals(userId) ? order.getSellerId() : order.getBuyerId();
             if (order.getMetInitiatedBy() != null && order.getMetInitiatedBy().equals(otherParty)) {
                 log.info("双方均已发起面交，自动确认: orderId={}, userId={}", orderId, userId);
@@ -284,7 +285,7 @@ public class OrderService {
 
         Order update = Order.builder()
                 .id(orderId)
-                .status("met_pending")
+                .status(OrderStatus.MET_PENDING.getValue())
                 .metInitiatedBy(userId)
                 .build();
         orderRepo.updateStatus(update);
@@ -316,7 +317,7 @@ public class OrderService {
         if (!order.getBuyerId().equals(userId) && !order.getSellerId().equals(userId)) {
             throw new BusinessException(ErrorCode.NOT_OWNER);
         }
-        if (!"met_pending".equals(order.getStatus())) {
+        if (!OrderStatus.MET_PENDING.getValue().equals(order.getStatus())) {
             throw new BusinessException(ErrorCode.ORDER_STATUS_INVALID, "没有待确认的面交请求");
         }
         if (order.getMetInitiatedBy() != null && order.getMetInitiatedBy().equals(userId)) {
@@ -328,18 +329,21 @@ public class OrderService {
 
     /** 内部方法：执行面交确认（status → met） */
     private Map<String, Object> confirmMetInternal(Order order, Long userId) {
+        Long initiatorId = order.getMetInitiatedBy() != null
+                ? order.getMetInitiatedBy() : userId;
         Order update = Order.builder()
                 .id(order.getId())
                 .status("met")
                 .metAt(LocalDateTime.now())
-                .metInitiatedBy(null)  // 清空发起人标记
                 .build();
         orderRepo.updateStatus(update);
+        orderRepo.clearMetInitiatedBy(order.getId());
 
-        log.info("面交确认完成: orderId={}, userId={}", order.getId(), userId);
+        log.info("面交确认完成: orderId={}, userId={}, initiatorId={}",
+                order.getId(), userId, initiatorId);
 
-        // IM 通知发起方：对方已确认
-        notifyUser(userId, "order_update", "面交已确认",
+        // 通知原发起方：对方已确认（确认方通过自身操作结果已知晓）
+        notifyUser(initiatorId, "order_update", "面交已确认",
                 "对方已确认面交，请尽快完成交易", order.getId());
 
         Order updated = orderRepo.findById(order.getId());
@@ -359,7 +363,7 @@ public class OrderService {
         if (order == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "订单不存在");
         }
-        if (!"met_pending".equals(order.getStatus())) {
+        if (!OrderStatus.MET_PENDING.getValue().equals(order.getStatus())) {
             throw new BusinessException(ErrorCode.ORDER_STATUS_INVALID, "当前订单状态不可撤回面交");
         }
         if (!userId.equals(order.getMetInitiatedBy())) {
@@ -369,9 +373,9 @@ public class OrderService {
         Order update = Order.builder()
                 .id(orderId)
                 .status("pending")
-                .metInitiatedBy(null)
                 .build();
         orderRepo.updateStatus(update);
+        orderRepo.clearMetInitiatedBy(orderId);
 
         log.info("撤回面交发起: orderId={}, userId={}", orderId, userId);
 
@@ -497,7 +501,7 @@ public class OrderService {
 
         // 确定取消方
         String cancelledBy;
-        if ("pending".equals(order.getStatus()) || "met_pending".equals(order.getStatus())) {
+        if ("pending".equals(order.getStatus()) || OrderStatus.MET_PENDING.getValue().equals(order.getStatus())) {
             cancelledBy = isBuyer ? "buyer" : "seller";
         } else if ("met".equals(order.getStatus()) && isBuyer) {
             cancelledBy = "buyer";
@@ -512,6 +516,7 @@ public class OrderService {
                 .cancelledBy(cancelledBy)
                 .build();
         orderRepo.updateStatus(update);
+        orderRepo.clearMetInitiatedBy(orderId);
 
         // 恢复商品状态 → active
         productRepo.updateStatus(order.getProductId(), "active");
@@ -570,6 +575,7 @@ public class OrderService {
         map.put("buyer_id", o.getBuyerId());
         map.put("seller_id", o.getSellerId());
         map.put("status", o.getStatus());
+        map.put("met_initiated_by", o.getMetInitiatedBy());
         map.put("cancelled_by", o.getCancelledBy());
         map.put("idempotent_key", o.getIdempotentKey());
         map.put("product_snapshot", parseJson(o.getProductSnapshot()));

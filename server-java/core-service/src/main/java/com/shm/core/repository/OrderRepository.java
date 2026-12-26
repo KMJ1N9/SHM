@@ -36,6 +36,11 @@ public class OrderRepository {
         return mapper.updateStatus(order);
     }
 
+    /** 显式清空面交发起人标记 */
+    public int clearMetInitiatedBy(Long id) {
+        return mapper.clearMetInitiatedBy(id);
+    }
+
     public Order findByIdempotentKey(String key) {
         return mapper.findByIdempotentKey(key);
     }

@@ -10,7 +10,7 @@
     -->
     <select id="listByUserRole" resultType="com.shm.common.model.entity.Order">
         SELECT o.id, o.product_id, o.buyer_id, o.seller_id, o.status,
-               o.cancelled_by, o.idempotent_key, o.product_snapshot,
+               o.cancelled_by, o.met_initiated_by, o.idempotent_key, o.product_snapshot,
                o.met_at, o.confirmed_at, o.created_at, o.updated_at
         FROM orders o
         <where>
