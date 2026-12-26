@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-校园二手交易平台 — API 自动化测试脚本
+校园二手交易平台 — API 自动化测试脚本（Java 后端唯一基准）
 ========================================
-一套脚本同时验证 Node.js (端口 3002) 和 Java (端口 8080) 两个后端。
+验证 Java Gateway (端口 8080) 的 API 契约。
 
 用法:
-  python test-api.py              # 默认测试 Java 后端 (:8080)
-  python test-api.py node         # 测试 Node.js 后端 (:3002)
-  python test-api.py java         # 测试 Java 后端 (:8080)
-  python test-api.py --all        # 两个后端都测
+  python test-api.py              # 测试 Java 后端 (http://127.0.0.1:8080/api)
 
 依赖: pip install requests
 """
@@ -34,8 +31,7 @@ class Config:
 
 
 TARGETS = {
-    "java": Config(name="Java", base_url="http://localhost:8080/api"),
-    "node": Config(name="Node.js", base_url="http://localhost:3002/api"),
+    "java": Config(name="Java", base_url="http://127.0.0.1:8080/api"),
 }
 
 COLORS = {
@@ -167,8 +163,9 @@ def test_me(r: TestRunner):
     body = r.assert_ok(resp)
     user = body["data"]
     assert user["id"] == r.user_id, "用户 ID 不匹配"
+    assert "credit_score" in user, "缺少 credit_score"
     r.log("INFO", f"昵称={user.get('nickname')}, "
-           f"信誉分={user.get('creditScore')}, 角色={user.get('role')}")
+           f"信誉分={user.get('credit_score')}, 角色={user.get('role')}")
 
 
 def test_refresh_token(r: TestRunner):
@@ -208,7 +205,7 @@ def test_product_detail(r: TestRunner):
     data = body["data"]
     assert data["id"] == r.product_id
     assert "title" in data, "缺少 title"
-    assert "sellerInfo" in data, "缺少 sellerInfo"
+    assert "seller" in data, "缺少 seller"
     r.log("INFO", f"标题={data.get('title', 'N/A')[:30]}, "
            f"售价=¥{data.get('price')}")
 
@@ -239,12 +236,10 @@ def test_create_order(r: TestRunner):
                  json={"product_id": r.product_id})
     body = r.assert_ok(resp)
     data = body["data"]
-    assert "order" in data, "缺少 order 字段"
-    if data["order"]:
-        r.order_id = data["order"]["id"]
-        r.log("INFO", f"订单创建: ID={r.order_id}, 状态={data['order'].get('status')}")
-    else:
-        r.log("WARN", "订单已存在或商品不可购买（可能为自己的商品）")
+    assert "id" in data, "缺少订单 id 字段"
+    assert "product_id" in data, "缺少 product_id 字段"
+    r.order_id = data["id"]
+    r.log("INFO", f"订单创建: ID={r.order_id}, 状态={data.get('status')}")
 
 
 def test_order_list(r: TestRunner):
@@ -348,30 +343,7 @@ def run_tests(config: Config) -> bool:
 def main():
     import io
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
-    args = [a.lower() for a in sys.argv[1:]]
-
-    if "--all" in args:
-        targets = list(TARGETS.values())
-    elif "node" in args:
-        targets = [TARGETS["node"]]
-    elif "java" in args:
-        targets = [TARGETS["java"]]
-    else:
-        # 默认 Java（当前活跃后端）
-        targets = [TARGETS["java"]]
-
-    all_pass = True
-    for cfg in targets:
-        if not run_tests(cfg):
-            all_pass = False
-
-    # 双后端对比（如果两个都测了）
-    if len(targets) == 2:
-        print(f"\n{COLORS['BOLD']}[双后端 API 契约一致性]{COLORS['RESET']}")
-        print("  两个后端返回格式、路径、错误码应当完全一致。")
-        print("  如果上面两个测试结果有差异，说明 API 契约不匹配。")
-
-    sys.exit(0 if all_pass else 1)
+    sys.exit(0 if run_tests(TARGETS["java"]) else 1)
 
 
 if __name__ == "__main__":

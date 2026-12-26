@@ -221,16 +221,20 @@ async function handleWant() {
     uni.showToast({ title: '下单成功', icon: 'success', duration: 1500 });
     uni.navigateTo({ url: `/pages/order/detail?id=${order.id}` });
   } catch (err) {
+    const code = err.code;
     const msg = err.message || '下单失败';
-    if (msg.includes('3004') || msg.includes('商品已')) {
+    if (code === 3001) {
       uni.showToast({ title: '该商品已被其他人抢先下单', icon: 'none', duration: 2000 });
       loadDetail();
-    } else if (msg.includes('3005') || msg.includes('自己')) {
+    } else if (code === 3002) {
+      uni.showToast({ title: msg, icon: 'none', duration: 2000 });
+      loadDetail();
+    } else if (code === 3007) {
       uni.showToast({ title: '不能购买自己发布的商品', icon: 'none', duration: 1500 });
-    } else if (msg.includes('4009') || msg.includes('信誉')) {
+    } else if (code === 4008 || code === 4009) {
       uni.showModal({
         title: '信誉分不足',
-        content: '你的信誉分低于 30，无法发起交易。请通过完成其他交易来恢复信誉分。',
+        content: msg,
         showCancel: false,
       });
     } else {

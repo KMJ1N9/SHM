@@ -209,9 +209,9 @@ async function handleSubmit() {
     }, 2000);
   } catch (err) {
     uni.hideLoading();
-    // 3006: 已有进行中的举报
-    if (err.code === 3006) {
-      uni.showToast({ title: '你已对该订单提交过举报，请等待处理', icon: 'none', duration: 2500 });
+    // 3008: DUPLICATE_REPORT — 已有进行中的举报
+    if (err.code === 3008) {
+      uni.showToast({ title: '你已提交过举报，请等待处理', icon: 'none', duration: 2500 });
     } else {
       uni.showToast({ title: err.message || '提交失败，请稍后重试', icon: 'none' });
     }

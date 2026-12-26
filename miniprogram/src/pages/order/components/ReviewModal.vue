@@ -115,12 +115,14 @@ async function handleSubmit() {
     emit('submitted', localReview);
     closeModal();
   } catch (err) {
+    const code = err.code;
     const msg = err.message || '评价失败';
-    if (msg.includes('3006') || msg.includes('重复') || msg.includes('已评价')) {
+    if (code === 3005 || msg.includes('已评价')) {
       uni.showToast({ title: '你已经评价过该订单了', icon: 'none', duration: 2000 });
       closeModal();
-    } else if (msg.includes('3001') || msg.includes('状态')) {
-      uni.showToast({ title: '仅可评价已完成的订单', icon: 'none', duration: 2000 });
+    } else if (code === 3003 || code === 3004) {
+      // 3003 订单状态不允许 / 3004 不能评价自己 — 直接展示后端 message
+      uni.showToast({ title: msg, icon: 'none', duration: 2000 });
       closeModal();
     } else {
       uni.showToast({ title: msg, icon: 'none', duration: 2000 });
