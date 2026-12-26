@@ -1,7 +1,7 @@
 # SHM 全面修复方案（Java 后端为唯一基准）
 
-> 状态：**待 boss 审核，暂不执行任何代码修改**
-> 编制日期：2026-12-26
+> 状态：**boss 已审核通过；安全项豁免、密钥一律不换；暂不执行任何代码修改，等待开工指令**
+> 编制日期：2026-12-26（2026-12-26 修订：安全豁免口径与 GitHub 密钥撤回）
 > 依据：`.workbuddy/memory/codebase/` 7 份逐行精读笔记（全库逐行核实）
 > 执行原则：严格按本方案逐条修复，不擅自增删范围、不临时改契约；每批完成后按验收项验证再进入下一批。
 
@@ -12,9 +12,10 @@
 ### 0.1 范围口径（boss 明确指示）
 
 - **唯一后端基准**：`server-java/`（common / gateway / core-service / admin-service / im-connector）。
-- **同步修复对象**：`miniprogram/src/`、根级 `test-api.py`、`.github/workflows/ci.yml`、`.cursorrules` 及相关滞后文档。
+- **同步修复对象**：`miniprogram/src/`、根级 `test-api.py`、`.cursorrules` 及相关滞后文档；CI 改造仅针对本地备份 `.workbuddy/backup/ci.yml`，不推送回 GitHub。
 - **明确排除**：`server/`（Node.js 后端）全部代码与测试，包括此前记录的 3 项 Node 专属缺陷（`scheduler.js:53` `cancelled_by='system'` 与旧 ENUM 冲突、`confirmTimeoutOrders()` 未改商品状态与空 catch、Node 207 条测试中的无效断言）。`node-backend.md`、`node-tests.md` 仅作历史归档。
-- **不再作为验收条件**：`test-api.py --all` 双端同时通过、Node 错误码语义、Node 状态机。
+- **安全豁免（boss 明确指示：毕业设计项目、密钥均已真实有效，先不考虑安全问题，所有密钥都不要换，方便后续测试）**：F04、F29（原 D8）、F30、F31 及其配套安全单测全部不执行；不更换、不迁移、不新增任何密钥或凭证，不改 `CosService.buildRealCredential()` 与 `InternalAuthInterceptor` 现有逻辑。
+- **不再作为验收条件**：`test-api.py --all` 双端同时通过、Node 错误码语义、Node 状态机、GitHub Actions 全绿。
 
 ### 0.2 顶层决策（以下为本方案不可变约束）
 
@@ -27,15 +28,21 @@
 | D5 | Sentinel 码值 | 限流统一用 `ErrorCode.RATE_LIMITED(4002)`；降级统一用 `ErrorCode.SERVICE_UNAVAILABLE(6999)` | 原 4006=`TOO_MANY_IMAGES`、6004=`IM_API_FAILED` 语义冲突 |
 | D6 | 站内通知写入方 | **同步写库为唯一权威**；开启 RocketMQ 后消费者不再写站内通知，MQ 仅用于 IM 系统消息推送与死信审计 | 彻底消除 `rocketmq.enabled=true` 时的重复通知，且默认关闭 MQ 时功能完整 |
 | D7 | Seata / RocketMQ 默认开关 | **保持 `seata.enabled=false`、`rocketmq.enabled=false` 不变**；补齐开关开启路径的测试与代码正确性 | 避免本地/测试环境强依赖 Nacos/Seata/RocketMQ；是否在生产开启由 boss 决定 |
-| D8 | COS 凭证 | 接入腾讯云 STS `GetFederationToken` 返回真实临时凭证；`signKey = HMAC-SHA1(tmpSecretKey, policyBase64)`，附带 `sessionToken` | 消除长期密钥下发前端；前端 `utils/cos.js:286-288` 已具备 `x-cos-security-token` 分支，无需改签名逻辑 |
+| D8 | COS 凭证 | **豁免（2026-12-26 boss 修订）**：保持 `CosService.buildRealCredential()` 现状，不接入 STS、不更换任何密钥、不改前端签名 | 毕业设计用途，真实密钥保持不变以便联调测试；对应 F29 不再执行 |
 | D9 | Gateway 限流机制 | **统一收敛到 `SentinelFlowFilter` + `FlowRuleManager`**，`SentinelGatewayConfig` 改为注册同一套 `FlowRule` 并统一资源名 | 消除两套机制并行导致规则不生效 |
 | D10 | 测试与 CI | CI 的 `backend-test` 从 Node Vitest **改为 Java Maven 构建+测试**；ESLint 去掉 `|| true` | 主业是 Java，CI 必须守护 Java 改动 |
 
 ### 0.3 前置条件（需 boss 配合，不阻塞前 6 批）
 
-1. **腾讯云 STS 子账号权限**：`COS_SECRET_ID/COS_SECRET_KEY` 对应账号需具备 `cam:GetFederationToken` 及 `cos:PutObject` 授权（Batch 5）。
-2. **生产微信登录凭证**：`WX_APPID/WX_SECRET`（Batch 9 的 `WeChatService` 生产实现）。
-3. **内部 Token**：生产环境必须注入 `INTERNAL_TOKEN`（Batch 5）。
+1. **生产微信登录凭证**：`WX_APPID/WX_SECRET`（Batch 9 的 `WeChatService` 生产实现；仅读取现有环境变量，不更换密钥）。
+2. 原「腾讯云 STS 子账号权限」与「生产环境必须注入 `INTERNAL_TOKEN`」两项随 D8 / F30 豁免一并取消。
+
+### 0.4 GitHub 基线处理（已完成）
+
+- 基线提交 `73d84f4` 已推送；随后发现历史文件 `.github/workflows/ci.yml` 含腾讯云 `AKID` 形式密钥，已按 boss 要求备份到本地 `.workbuddy/backup/ci.yml` 并提交 `fa66578`（`chore: 从仓库移除含密钥的 CI 配置（本地保留备份）`）从 GitHub 当前版本撤下。
+- 仓库中其余已跟踪文件仅含小程序 AppID、示例占位与开发默认密码，无其它真实云密钥。
+- **注意**：GitHub 历史提交中仍可查到 `ci.yml`（`7bb98a7`、`9b68577`、`58d369a`、`364ae0f`）；如需彻底从历史清除需重写历史并强推，本轮未执行，等 boss 指示。
+- 后续不要 `git add .workbuddy/` 或 `git add .github/workflows/ci.yml`，以免备份与密钥重新入库。
 
 ---
 
@@ -46,7 +53,7 @@
 | B0 | F01 | `ErrorCode.java:6` 注释称「30 个」，实际 36 个；`ErrorCodeTest` 注释分段小计写错 | P2 | 误导维护者 |
 | B0 | F02 | `GlobalExceptionHandler.mapHttpStatus()` 与 core/admin `JwtAuthFilter.mapHttpStatus()` 状态码策略冲突 | P1 | 同错误在过滤器阶段与业务阶段 HTTP 状态不同 |
 | B0 | F03 | `GlobalBlockHandler`(4006)、`GlobalFallback`(6004)、`SentinelConstants`(4006) 与 `ErrorCode` 撞码，且响应缺 `data`；`JwtAuthGatewayFilter.writeError` 缺 `data` | P1 | 限流被显示成「图片过多」，响应格式不统一 |
-| B0 | F04 | `GlobalExceptionHandler.handleUnknown()` 无条件返回异常 detail | P1 | 生产泄露类名/SQL/内部路径 |
+| ~~B0~~ | ~~F04~~ | `GlobalExceptionHandler.handleUnknown()` 无条件返回异常 detail | ~~P1~~ | **豁免（安全项，保留 detail 便于调试）** |
 | B1 | F05 | `OrderStatus.java` 缺 `MET_PENDING`，注释称与 MySQL ENUM 一致 | P1 | 枚举与 V005 迁移分叉 |
 | B1 | F06 | `OrderService.toOrderMap()`(566-596) 未输出 `met_initiated_by` | **P0** | 发起方看不到「撤回面交」、却看到必报错的「确认面交」 |
 | B1 | F07 | `OrderMapper.xml` `listByUserRole`/`countByUserRole` 漏 `met_initiated_by`；`OrderMapper.findByIdempotentKey` 漏该列 | P1 | 列表/幂等返回对象字段不完整 |
@@ -71,9 +78,9 @@
 | B4 | F26 | 开启 MQ 后 `resolveTicket()` 已写 `ban`/`credit_change`，`ReportNotificationConsumer` 再写 `report_result`；商品下架也走 `shm-report-event` 被写成 `report_result` | P1 | 通知重复且语义错配 |
 | B4 | F27 | `UserAdminService.banUser/unbanUser` 未写站内通知与 IM 消息；`notification/index.vue:114-121` 缺 `ban` Tab | P2 | 封禁用户无说明、通知分类找不到 |
 | B4 | F28 | `admin.ReportMapper.findDetailById` 未过滤 `deleted_at` | P2 | 已软删除举报详情仍可查 |
-| B5 | F29 | `CosService.buildRealCredential()`(100-144) 下发长期 `secretId/secretKey`、`sessionToken=""` | **P1 安全** | 长期密钥泄露可致存储滥用与费用损失 |
-| B5 | F30 | admin 与 im-connector 的 `InternalAuthInterceptor` 在 `internal.token` 空时直接放行 | **P1 安全** | 内部 API 无鉴权，可伪造用户处罚/IM 推送 |
-| B5 | F31 | `GatewayConfig` `refresh-secret` 默认空串会抛 `WeakKeyException` | P2 | 配置缺失时启动失败且不清晰 |
+| ~~B5~~ | ~~F29~~ | `CosService.buildRealCredential()`(100-144) 下发长期 `secretId/secretKey`、`sessionToken=""` | ~~P1 安全~~ | **豁免（D8，密钥不换、逻辑不动）** |
+| ~~B5~~ | ~~F30~~ | admin 与 im-connector 的 `InternalAuthInterceptor` 在 `internal.token` 空时直接放行 | ~~P1 安全~~ | **豁免（空 token 放行保留，方便测试）** |
+| ~~B5~~ | ~~F31~~ | `GatewayConfig` `refresh-secret` 默认空串会抛 `WeakKeyException` | ~~P2~~ | **豁免（不改密钥校验，避免短测试密钥启动失败）** |
 | B6 | F32 | `SentinelFlowFilter`(SphU, `sensitive-api`/`normal-api`) 与 `SentinelGatewayConfig`(GatewayFlowRule, `sensitive-api`/`global-api`) 双机制不一致 | P1 | 限流规则可能不生效，热点期流量直击 DB |
 | B6 | F33 | `TraceIdFilter.java:22-23` 注释顺序过时；`SentinelFlowFilter=HIGHEST_PRECEDENCE` 导致限流日志无 TraceId | P2 | 排障链路断裂 |
 | B6 | F34 | `gateway/application.yml` `reactor.netty: TRACE`、`gateway: DEBUG`、Zipkin 采样 1.0；`logback-spring.xml` 缺 FILE appender | P2 | 生产日志噪声大、文件日志缺失 |
@@ -93,17 +100,17 @@
 | B8 | F48 | `api/index.js` `callRefreshAPI()` 刷新 Token 后只写 Storage 不同步 Pinia（现由 `store/user.js:initAuth` 兜底） | P2 | 并发刷新后 Store 状态短暂滞后 |
 | B9 | F49 | `CoreServiceE2ETest`、`OrderServiceTest`、`ProductServiceTest`、`GlobalBlockHandlerTest`、`SeataIntegrationTest` 多处断言滞后；`JwtUtilTest`、`JwtAuthGatewayFilterTest` 名实不符 | P1 | Java 回归无有效护栏 |
 | B9 | F50 | `CosService`、`TencentImService`、`UploadController`、`ImageServingController`、`InternalImController`、`InternalAuthInterceptor`、`JwtAuthFilter`、`AdminExceptionHandler`、`SentinelOriginConfig`、`ReportNotificationConsumer` 无单测 | P2 | 安全/存储链路无测试覆盖 |
-| B9 | F51 | `.github/workflows/ci.yml` 无 Java Maven job，且两条 ESLint 带 `\|\| true` | P1 | Java 改动无 CI 阻断 |
+| B9 | F51 | 本地备份 `.workbuddy/backup/ci.yml` 无 Java Maven job，且两条 ESLint 带 `\|\| true` | P1 | Java 改动无 CI 阻断（仅改本地，不推送回 GitHub） |
 | B9 | F52 | `.cursorrules:66-67` 旧路径 `miniprogram/`；`CLAUDE.md`、`docs/双后端切换说明.md`、`server-java/README.md`、`docs/tech-debt.md` 滞后 | P2 | 规则/文档与实现脱节 |
 | B9 | F53 | `WeChatService` 生产环境真实微信换取 code 为 TODO，仅 dev/test 允许 `mock_` | P1 | 生产环境无法登录 |
 
-> 合计 **53 项已核实问题**（含历史笔记中全部注释/测试/工程质量项），按 B0~B9 十批执行。
+> 合计 **53 项已核实问题**，其中 **4 项安全类豁免（F04、F29、F30、F31）**，本轮实际执行 **49 项**，按 B0~B9 批次推进（B5 整批跳过）。
 
 ---
 
 ## 2. 分批详细修复方案
 
-### Batch 0：公共契约与错误响应统一（F01~F04）
+### Batch 0：公共契约与错误响应统一（F01~F03；F04 豁免）
 
 **F01 `ErrorCode.java` 注释修正**
 - 文件：`server-java/common/.../exception/ErrorCode.java:6`
@@ -138,16 +145,8 @@
   - `JwtAuthGatewayFilter.writeError()`：`Map.of("code", code, "message", message)` 改为含 `"data", null` 的 `LinkedHashMap`，兜底字符串同步补 `"data":null`。
 - 同步测试：`common/.../GlobalBlockHandlerTest.java` 断言改 `4002`、`SERVICE_UNAVAILABLE(6999)` 与 `data` 字段；`gateway/.../JwtAuthGatewayFilterTest` 补 `data` 字段断言。
 
-**F04 异常详情按环境暴露**
-- 文件：`common/.../exception/GlobalExceptionHandler.java:60-72`
-- 改法：注入 `Environment env`，仅当 active profile 包含 `dev` 或 `test` 时构造 `detail`，生产传 `null`：
-  ```java
-  private final Environment env; // 构造器注入
-  boolean expose = Arrays.asList(env.getActiveProfiles()).stream()
-          .anyMatch(p -> p.equals("dev") || p.equals("test"));
-  String detail = expose ? buildDetail(e) : null;
-  ```
-- 验证：新增 `GlobalExceptionHandlerTest` 分别以 dev/prod profile 断言 `detail` 非空/为 null。
+**F04【豁免，不执行】**
+- 按 boss 指示保留 `GlobalExceptionHandler.handleUnknown()` 现有异常 detail 返回，便于毕业设计联调排障；不注入 `Environment`、不新增对应测试。
 
 ---
 
@@ -302,35 +301,18 @@
 - 前端：`pages/notification/index.vue:114-121` 类型 Tab 增加 `{ key: 'ban', label: '账号处罚' }`；`NotificationType` 枚举（common）确认已含 `ban`，若无则补。
 
 **F28 举报详情软删除过滤**
-- 文件：`admin-service/src/main/resources/mapper/ReportMapper.xml`（`findDetailById`）
+- 文件：`admin-service/src/main/java/com/shm/admin/mapper/ReportMapper.java:29`（`findDetailById` 的 `@Select` 注解；2026-12-26 执行时核实实际位置在注解而非 XML）
 - 改法：WHERE 条件补 `AND r.deleted_at IS NULL`。
 
 ---
 
-### Batch 5：安全加固（F29~F31）
+### Batch 5：安全加固（F29~F31）——【整批豁免，不执行】
 
-**F29 真实 STS 临时凭证（D8）**
-- 文件：`server-java/im-connector/pom.xml`、`im-connector/.../service/CosService.java:99-144`、`im-connector/.../config/CosConfig.java`
-- 改法：
-  - 引入腾讯云 STS SDK（如 `com.tencentcloudapi:tencentcloud-sdk-java-sts`），通过 `CosConfig` 读取 `secretId/secretKey/durationSeconds`；
-  - `buildRealCredential()` 调用 `GetFederationTokenRequest`，`Policy` 限定 resource 为 `qcs::cos:{region}:uid/{appId}:{bucket}/{prefix}*`、action 为 `name/cos:PostObject`、effect `allow`；`DurationSeconds = cosConfig.getDurationSeconds()`；
-  - 用返回的 `Credentials.tmpSecretId/tmpSecretKey/sessionToken` 构造 `credentials` Map；`signKey = hmacSha1(tmpSecretKey, policyBase64)`；
-  - 保留 `policy` 的 `expiration` 与 `conditions`（`bucket`、`Content-Type` starts-with `image/`、`content-length-range 1..uploadMaxSize`、`key` starts-with `user_{userId}/`）；
-  - `isMock` 判定保留（dev 强制 mock 不变），类注释删除「简化版 STS」表述。
-- 新增 `CosServiceTest`：mock STS 客户端验证 `tmpSecretId/tmpSecretKey/sessionToken` 均来自 STS 响应且 policy 条件包含用户前缀；禁止长期密钥出现在返回 Map 中。
-- 前端 `utils/cos.js:286-288` 已带 `x-cos-security-token`，无需改动。
+按 boss 2026-12-26 指示：毕业设计项目、密钥均已真实有效、先不考虑安全问题，**所有密钥都不要换，方便后续测试**。因此：
 
-**F30 内部 Token 强制校验**
-- 文件：`admin-service/.../config/InternalAuthConfig.java`、`im-connector/.../config/InternalAuthInterceptor.java` 与 `InternalAuthConfig.java`
-- 改法：
-  - `InternalAuthInterceptor` 构造器接收 `expectedToken` 与 `allowEmpty`（仅 `dev`/`test` profile 为 true）；
-  - 生产 profile 下 `expectedToken` 为空时 `enabled=true` 且所有 `/internal/**` 一律拒绝（返回 401 + `{code:1001,message:"未授权的内部 API 访问",data:null}`），或启动即抛 `IllegalStateException("internal.token must be configured in prod")`——**选后者，fail-fast**；
-  - 同步 `InternalTokenRequestInterceptor` 保证 Feign 调用带同一 token。
-- 新增 `InternalAuthInterceptorTest`：空 token + prod 拒绝、dev 放行、token 不匹配 401、匹配放行。
-
-**F31 Gateway 启动校验**
-- 文件：`gateway/.../config/GatewayConfig.java`
-- 改法：构造 `JwtUtil` 前显式校验 `jwt.access-secret` 与 `jwt.refresh-secret` 长度 ≥ 32 字节（或至少满足 HS256 256bit），缺失时抛带明确字段名的 `IllegalStateException`，替代底层 `WeakKeyException`。
+- **F29 豁免**：`CosService.buildRealCredential()`、前端 `utils/cos.js` 签名逻辑、腾讯云 STS SDK 依赖全部保持现状，不引入 STS，不改 `secretId/secretKey/sessionToken` 下发方式，不新增 `CosServiceTest`。
+- **F30 豁免**：`admin-service` 与 `im-connector` 的 `InternalAuthInterceptor` 及 `InternalAuthConfig` 保持现状，`internal.token` 为空时继续放行，不新增 `InternalAuthInterceptorTest`。
+- **F31 豁免**：`GatewayConfig` 保持现状，不增加 JWT 密钥长度启动校验，避免测试用短密钥启动失败。
 
 ---
 
@@ -407,15 +389,17 @@
 - `JwtUtilTest.java:88-97`：改用 access key 验证 refresh token 应失败，名实一致。
 - `JwtAuthGatewayFilterTest.java:175-187`：用例名与断言统一（`shouldReturn1002WhenEmptyBearer`）。
 - `SeataIntegrationTest.java`：三条 `@Disabled` 流程改为 `@EnabledIfEnvironmentVariable(named = "SEATA_ENABLED", matches = "true")` 或补 `@MybatisTest` 本地事务对照，并在注释说明启用条件。
-- 补齐盲区单测：`CosServiceTest`、`TencentImServiceTest`、`UploadControllerTest`、`ImageServingControllerTest`（含路径穿越防护）、`InternalImControllerTest`、两个 `InternalAuthInterceptorTest`、`core/admin JwtAuthFilterTest`、`AdminExceptionHandlerTest`、`SentinelOriginConfigTest`、`ReportNotificationConsumerTest`。
+- 补齐盲区单测：`TencentImServiceTest`、`UploadControllerTest`、`ImageServingControllerTest`（含路径穿越防护）、`InternalImControllerTest`、`core/admin JwtAuthFilterTest`、`AdminExceptionHandlerTest`、`SentinelOriginConfigTest`、`ReportNotificationConsumerTest`。
+  - 已豁免不写：`CosServiceTest`、两个 `InternalAuthInterceptorTest`（随 F29/F30 豁免）。
 
-**F51 CI 改造**
-- 文件：`.github/workflows/ci.yml`
+**F51 CI 改造（仅本地，不推送）**
+- 文件：`.workbuddy/backup/ci.yml`（原 `.github/workflows/ci.yml` 已因含密钥从 GitHub 撤下，本地备份保留）
 - 改法：
   - `backend-test` job 改为 Java Maven：保留 MySQL 8.0 service，新增 `actions/setup-java@v4`（Java 17, Maven, cache `server-java/pom.xml`），执行 `mvn -q -pl common install -DskipTests` 后 `mvn -q test`（按模块测试）；移除 Node 安装与 `vitest` 步骤；
   - `lint` job 移除 `cd server && npm ci` 与 `Server ESLint`，仅保留 `Miniprogram ESLint` 且**去掉 `|| true`**；
-  - `frontend-test`、`build` 保留。
-- 验证：CI 全绿；故意在 Java 引入编译错误时 `backend-test` 必失败。
+  - `frontend-test`、`build` 保留；
+  - 原文件中硬编码的腾讯云密钥一行不改、不删除、不推送。
+- 验证：本地逐项核对改造后的 YAML 语法；不以 GitHub Actions 全绿作为验收条件。
 
 **F52 文档与规范同步**
 - `.cursorrules:66-67`：`miniprogram/styles/tokens.scss`、`miniprogram/pages.json` → `miniprogram/src/styles/tokens.scss`、`miniprogram/src/pages.json`；并补充「Java 后端为唯一基准」口径。
@@ -439,11 +423,11 @@
 | B2 | 分页/排序/视觉 | B1 | 小程序真机：首页/订单/评价加载 >20 条、价格排序生效 |
 | B3 | 错误码文案与 test-api.py | B0 | `python test-api.py` 全通过 |
 | B4 | 举报/处罚/通知链路 | B0,B1 | `mvn -pl core-service,admin-service,im-connector test` + 开启 MQ 联调无重复通知 |
-| B5 | 安全加固 | B0 | `CosServiceTest`、`InternalAuthInterceptorTest` + prod 启动校验 |
+| B5 | ~~安全加固~~ | — | **整批豁免，跳过** |
 | B6 | Gateway 限流与 TraceId | B0 | 压测触发限流返回 `code:4002` 且日志带 traceId |
 | B7 | im-connector 工程质量 | B0 | `mvn -pl im-connector test`（14 条 UserSig 全过） |
 | B8 | 前端交互细节 | B2,B3 | 小程序编译通过 + 真机逐项回归 |
-| B9 | 测试/CI/文档/生产登录 | 全部 | `mvn test` + GitHub Actions 全绿 |
+| B9 | 测试/CI/文档/生产登录 | 全部 | `mvn test` 全过 + 本地备份 CI YAML 核对（不以 GitHub Actions 为验收） |
 
 ---
 
@@ -453,17 +437,17 @@
 2. **不改动 `ErrorCode` 36 个枚举的码值与文案**（D4）；不新增 `SELECT *`；不写空 catch；Java 禁用 JPA/Hibernate；前端禁用 React/Tailwind/DOM 写法。
 3. **每批改完后同步更新对应 `.workbuddy/memory/codebase/*.md` 笔记与 `code-map.md` 缺陷状态**，保持索引与源码一致。
 4. **不擅自改动 `seata.enabled` / `rocketmq.enabled` 默认值**（D7）；生产是否开启由 boss 决定。
-5. **涉及生产密钥/凭证的改动（F29/F30/F53）先完成代码与单测，真实凭证与联调待 boss 提供后再执行。**
+5. **不更换、不迁移、不新增任何密钥或凭证**（boss 指示）；F04/F29/F30/F31 及其配套安全单测全部豁免；不把含密钥的 `.github/workflows/ci.yml` 或 `.workbuddy/` 备份推送到 GitHub。
 6. 如执行中发现本方案与源码事实不符，**先停下向 boss 报告并修订方案，不自行改方向**。
 
 ---
 
-## 5. 待 boss 确认的关键决策点
+## 5. 决策确认记录（2026-12-26）
 
-1. 是否认可 **D1（业务错误统一 HTTP 200）**、**D2（前端三处改偏移分页）**、**D5（限流码 4002 / 降级码 6999）**？
-2. **D6（站内通知同步写库为唯一权威，MQ 消费者不再写站内）** 是否接受？
-3. **D8（接入腾讯云 STS SDK）** 与 **F30（prod 空 `internal.token` 启动即失败）** 是否现在执行，还是等凭证到位后单独排期？
-4. **F53（生产微信登录）** 是否需要纳入本轮，或等 `WX_APPID/WX_SECRET` 到位后单独执行？
-5. 批次顺序是否按 B0→B9 逐批验收推进，还是允许并行推进无依赖批次？
+1. **D1 / D2 / D5 / D6 / D7 / D9 / D10 / D3 / D4**：boss 已全部同意。
+2. **D8 / F30 / F31 / F04**：boss 明确豁免，所有密钥保持原样，安全加固不做。
+3. **F53（生产微信登录）**：纳入本轮代码与 mock 单测；读取现有 `WX_APPID/WX_SECRET`，不换密钥。
+4. **GitHub 基线**：`73d84f4` 保存修复前基线；`fa66578` 已撤下含密钥的 CI 配置；后续每批修复后提交推送，撤回时用 `git revert <提交号>`。
+5. **执行方式**：按 B0→B1→B2→B3→B4→B6→B7→B8→B9 逐批推进，每批完成验收后再进入下一批（B5 跳过）。
 
-> boss 确认后回一句「按方案执行」即可开始 B0；若需调整某几条，直接指出编号。
+> boss 回一句「按方案执行」即可开始 B0；若需调整某几条，直接指出编号。

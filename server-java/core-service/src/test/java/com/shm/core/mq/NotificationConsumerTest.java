@@ -1,39 +1,28 @@
 package com.shm.core.mq;
 
 import com.shm.common.model.dto.message.OrderEventMessage;
-import com.shm.common.model.entity.Notification;
-import com.shm.core.repository.NotificationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
 
 /**
- * NotificationConsumer 单元测试（Phase 14）
+ * NotificationConsumer 单元测试（Batch 4 F25，D6 通知单一写入方）
  *
- * <p>验证消费 OrderEventMessage 后正确写入站内通知表。
+ * <p>站内通知由 OrderService.notifyUser() 同步写库作为唯一权威；
+ * 本 Consumer 仅记录审计日志，不再重复写站内通知。
  */
-@ExtendWith(MockitoExtension.class)
 class NotificationConsumerTest {
-
-    @Mock
-    private NotificationRepository notificationRepository;
 
     private NotificationConsumer consumer;
 
     @BeforeEach
     void setUp() {
-        consumer = new NotificationConsumer(notificationRepository);
+        consumer = new NotificationConsumer();
     }
 
     @Test
-    void onMessage_shouldInsertNotification() {
+    void onMessage_shouldNotDuplicatePersistentNotification() {
         OrderEventMessage message = OrderEventMessage.builder()
                 .orderId(1L)
                 .buyerId(10L)
@@ -45,33 +34,11 @@ class NotificationConsumerTest {
                 .timestamp(System.currentTimeMillis())
                 .build();
 
-        consumer.onMessage(message);
-
-        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
-        verify(notificationRepository).insert(captor.capture());
-
-        Notification notification = captor.getValue();
-        assertEquals(20L, notification.getUserId());
-        assertEquals("order_update", notification.getType());
-        assertEquals("订单已确认", notification.getTitle());
-        assertEquals("买家已确认收货", notification.getContent());
-        assertFalse(notification.getIsRead());
-        assertTrue(notification.getMetadata().contains("1"));
+        assertDoesNotThrow(() -> consumer.onMessage(message));
     }
 
     @Test
-    void onMessage_insertFail_shouldThrowRuntimeException() {
-        OrderEventMessage message = OrderEventMessage.builder()
-                .orderId(1L).type("CANCELLED")
-                .title("订单取消").content("已取消")
-                .targetUid("10").timestamp(System.currentTimeMillis())
-                .build();
-        doThrow(new RuntimeException("DB error"))
-                .when(notificationRepository).insert(any());
-
-        RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> consumer.onMessage(message));
-
-        assertTrue(ex.getMessage().contains("通知写入失败"));
+    void onMessage_nullFields_shouldNotThrow() {
+        assertDoesNotThrow(() -> consumer.onMessage(OrderEventMessage.builder().build()));
     }
 }

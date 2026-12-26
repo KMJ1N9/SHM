@@ -1,8 +1,6 @@
 package com.shm.admin.mq;
 
-import com.shm.admin.mapper.NotificationMapper;
 import com.shm.common.model.dto.message.ReportEventMessage;
-import com.shm.common.model.entity.Notification;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 import org.slf4j.Logger;
@@ -11,7 +9,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
- * 举报通知消费者 — 消费 shm-report-event 主题，写入 admin 侧站内通知表
+ * 举报事件审计消费者 — 消费 shm-report-event 主题
+ *
+ * <p>按 D6：站内通知由 ReportService / ReportAdminService / UserAdminService
+ * 同步写库作为唯一权威；本 Consumer 仅按 action 记录审计日志，
+ * 不再重复写站内通知（避免 ban/credit_change 后出现多余 report_result 通知）。
  */
 @Service
 @ConditionalOnProperty(name = "rocketmq.enabled", havingValue = "true")
@@ -24,36 +26,22 @@ public class ReportNotificationConsumer implements RocketMQListener<ReportEventM
 
     private static final Logger log = LoggerFactory.getLogger(ReportNotificationConsumer.class);
 
-    private final NotificationMapper notificationMapper;
-
-    public ReportNotificationConsumer(NotificationMapper notificationMapper) {
-        this.notificationMapper = notificationMapper;
-    }
-
     @Override
     public void onMessage(ReportEventMessage message) {
-        log.info("收到举报通知事件: reportId={}, action={}",
-                message.getReportId(), message.getAction());
-
-        if (message.getTargetUids() == null || message.getTargetUids().isEmpty()) {
-            return;
-        }
-
-        for (String uid : message.getTargetUids()) {
-            try {
-                Notification notification = Notification.builder()
-                        .userId(Long.valueOf(uid))
-                        .type("report_result")
-                        .title(message.getTitle())
-                        .content(message.getContent())
-                        .isRead(false)
-                        .metadata("{\"report_id\":" + message.getReportId() + "}")
-                        .build();
-                notificationMapper.insert(notification);
-            } catch (Exception e) {
-                log.error("举报通知写入失败: targetUid={}, reportId={}, error={}",
-                        uid, message.getReportId(), e.getMessage());
-            }
+        String action = message.getAction() == null ? "UNKNOWN" : message.getAction();
+        int targetCount = message.getTargetUids() != null ? message.getTargetUids().size() : 0;
+        switch (action) {
+            case ReportEventMessage.ACTION_NEW_REPORT ->
+                    log.info("[audit] 新举报事件: reportId={}, targetCount={}",
+                            message.getReportId(), targetCount);
+            case ReportEventMessage.ACTION_REPORT_RESOLVED ->
+                    log.info("[audit] 举报裁决事件: reportId={}, targetCount={}",
+                            message.getReportId(), targetCount);
+            case ReportEventMessage.ACTION_PRODUCT_OFF_SHELF ->
+                    log.info("[audit] 商品下架事件: targetCount={}", targetCount);
+            default ->
+                    log.info("[audit] 举报事件: reportId={}, action={}, targetCount={}",
+                            message.getReportId(), action, targetCount);
         }
     }
 }

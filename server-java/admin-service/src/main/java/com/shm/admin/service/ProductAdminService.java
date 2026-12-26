@@ -152,6 +152,7 @@ public class ProductAdminService {
     private void pushImMessage(Long userId, String title, String content) {
         try {
             ReportEventMessage event = ReportEventMessage.builder()
+                    .action(ReportEventMessage.ACTION_PRODUCT_OFF_SHELF)
                     .targetUids(List.of(String.valueOf(userId)))
                     .title(title)
                     .content(content)

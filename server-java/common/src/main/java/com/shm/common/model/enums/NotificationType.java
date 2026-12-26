@@ -3,7 +3,7 @@ package com.shm.common.model.enums;
 import lombok.Getter;
 
 /**
- * 通知类型（与 MySQL VARCHAR(50) 对应，通知中心 4 种类型）
+ * 通知类型（与 MySQL VARCHAR(50) 对应）
  */
 @Getter
 public enum NotificationType {
@@ -11,7 +11,8 @@ public enum NotificationType {
     ORDER_UPDATE("order_update"),
     REVIEW_REMIND("review_remind"),
     REPORT_RESULT("report_result"),
-    CREDIT_CHANGE("credit_change");
+    CREDIT_CHANGE("credit_change"),
+    BAN("ban");
 
     private final String value;
 

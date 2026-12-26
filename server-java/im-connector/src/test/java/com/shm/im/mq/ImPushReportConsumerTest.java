@@ -5,10 +5,14 @@ import com.shm.im.service.TencentImService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -45,10 +49,14 @@ class ImPushReportConsumerTest {
 
         consumer.onMessage(message);
 
-        verify(tencentImService).sendSystemMessage(
-                eq("10"), eq("举报处理"), eq("你的举报已处理"), anyMap());
-        verify(tencentImService).sendSystemMessage(
-                eq("20"), eq("举报处理"), eq("你的举报已处理"), anyMap());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> extraCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(tencentImService, times(2)).sendSystemMessage(
+                anyString(), eq("举报处理"), eq("你的举报已处理"), extraCaptor.capture());
+        for (Map<String, Object> extra : extraCaptor.getAllValues()) {
+            assertEquals(1L, extra.get("report_id"));
+            assertEquals("RESOLVED", extra.get("action"));
+        }
     }
 
     @Test

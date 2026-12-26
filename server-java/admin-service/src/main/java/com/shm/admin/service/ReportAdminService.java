@@ -213,10 +213,10 @@ public class ReportAdminService {
         }
 
         // 3. 通知被举报人（IM 推送，静默失败不影响事务）
-        pushImMessage(ticket.getReportedUserId(), "举报处理通知", reportedContent);
+        pushImMessage(ticketId, ticket.getReportedUserId(), "举报处理通知", reportedContent);
 
-        // 4. 通知举报人（计划 5.1.3：IM 通知双方）
-        pushImMessage(ticket.getReporterId(), "举报处理通知", reporterContent);
+        // 4. 通知举报人（IM 通知双方）
+        pushImMessage(ticketId, ticket.getReporterId(), "举报处理通知", reporterContent);
 
         // 5. 记录管理员操作日志
         AdminLog adminLog = AdminLog.builder()
@@ -243,9 +243,11 @@ public class ReportAdminService {
      *
      * <p>IM Connector 不可用时自动降级为仅站内通知（DB 已持久化）。
      */
-    private void pushImMessage(Long userId, String title, String content) {
+    private void pushImMessage(Long ticketId, Long userId, String title, String content) {
         try {
             ReportEventMessage event = ReportEventMessage.builder()
+                    .reportId(ticketId)
+                    .action(ReportEventMessage.ACTION_REPORT_RESOLVED)
                     .targetUids(List.of(String.valueOf(userId)))
                     .title(title)
                     .content(content)

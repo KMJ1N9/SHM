@@ -23,7 +23,14 @@ public class ReportEventMessage implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    /** 举报/工单 ID */
+    /** 新举报提交 */
+    public static final String ACTION_NEW_REPORT = "NEW_REPORT";
+    /** 举报工单裁决完成 */
+    public static final String ACTION_REPORT_RESOLVED = "REPORT_RESOLVED";
+    /** 管理员下架商品 */
+    public static final String ACTION_PRODUCT_OFF_SHELF = "PRODUCT_OFF_SHELF";
+
+    /** 举报/工单 ID（商品下架事件为 null） */
     private Long reportId;
 
     /** 举报人 ID */
@@ -32,7 +39,7 @@ public class ReportEventMessage implements Serializable {
     /** 被举报人 ID */
     private Long reportedUserId;
 
-    /** 动作: RESOLVED / REJECTED / NEW_REPORT / OFF_SHELF */
+    /** 动作: NEW_REPORT / REPORT_RESOLVED / PRODUCT_OFF_SHELF */
     private String action;
 
     /** 消息标题 */

@@ -118,6 +118,7 @@ const typeTabs = [
   { label: '举报结果', value: 'report_result' },
   { label: '新举报', value: 'report_new' },
   { label: '信誉', value: 'credit_change' },
+  { label: '账号处罚', value: 'ban' },
 ];
 
 /** 当前选中的通知类型 */

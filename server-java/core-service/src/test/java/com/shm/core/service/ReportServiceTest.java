@@ -6,6 +6,7 @@ import com.shm.common.exception.BusinessException;
 import com.shm.common.exception.ErrorCode;
 import com.shm.common.model.dto.report.CreateReportRequest;
 import com.shm.common.model.entity.Order;
+import com.shm.common.model.entity.Product;
 import com.shm.common.model.entity.Report;
 import com.shm.common.model.entity.User;
 import com.shm.core.mq.OrderEventPublisher;
@@ -118,6 +119,40 @@ class ReportServiceTest {
 
         assertEquals(ErrorCode.DUPLICATE_REPORT.getCode(), ex.getCode());
         assertTrue(ex.getMessage().contains("已提交过"));
+    }
+
+    @Test
+    void create_processingReport_shouldThrowDuplicateReport() {
+        // ReportMapper.countActiveByReporter 现查询 status IN ('pending','processing')
+        CreateReportRequest req = buildRequest(1L, 2L, 10L, null, "product", "处理中重复举报");
+        when(reportRepo.countActiveByReporter(eq(1L), eq(2L), eq(10L), isNull()))
+                .thenReturn(1L);
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                reportService.create(1L, req));
+
+        assertEquals(ErrorCode.DUPLICATE_REPORT.getCode(), ex.getCode());
+        verify(reportRepo, never()).insert(any());
+    }
+
+    @Test
+    void create_differentProductId_shouldNotBeBlockedAsDuplicate() {
+        CreateReportRequest req = buildRequest(1L, 2L, 11L, null, "product", "另一商品");
+        when(reportRepo.countActiveByReporter(eq(1L), eq(2L), eq(11L), isNull()))
+                .thenReturn(0L);
+        when(productRepo.findById(11L))
+                .thenReturn(Product.builder().id(11L).sellerId(2L).status("active").build());
+        when(reportRepo.insert(any(Report.class)))
+                .thenAnswer(inv -> {
+                    Report r = inv.getArgument(0);
+                    r.setId(11L);
+                    return r;
+                });
+
+        Map<String, Object> result = reportService.create(1L, req);
+
+        assertEquals(11L, result.get("id"));
+        assertEquals(11L, result.get("product_id"));
     }
 
     @Test

@@ -26,7 +26,7 @@ public interface ReportMapper {
             "FROM reports r " +
             "JOIN users reporter ON r.reporter_id = reporter.id " +
             "JOIN users reported ON r.reported_user_id = reported.id " +
-            "WHERE r.id = #{id}")
+            "WHERE r.id = #{id} AND r.deleted_at IS NULL")
     Map<String, Object> findDetailById(Long id);
 
     /** 根据 ID 查找工单（不含 JOIN） */

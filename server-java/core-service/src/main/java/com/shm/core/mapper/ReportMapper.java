@@ -38,10 +38,12 @@ public interface ReportMapper {
     @Select("<script>" +
             "SELECT COUNT(*) FROM reports WHERE reporter_id = #{reporterId}" +
             " AND reported_user_id = #{reportedUserId}" +
-            " AND status IN ('pending', 'investigating')" +
+            " AND status IN ('pending', 'processing')" +
             " AND deleted_at IS NULL" +
             "<if test='productId != null'> AND product_id = #{productId}</if>" +
+            "<if test='productId == null'> AND product_id IS NULL</if>" +
             "<if test='orderId != null'> AND order_id = #{orderId}</if>" +
+            "<if test='orderId == null'> AND order_id IS NULL</if>" +
             "</script>")
     long countActiveByReporter(@Param("reporterId") Long reporterId, @Param("reportedUserId") Long reportedUserId,
                                 @Param("productId") Long productId, @Param("orderId") Long orderId);

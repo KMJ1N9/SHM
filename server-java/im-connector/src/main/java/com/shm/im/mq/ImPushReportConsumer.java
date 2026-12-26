@@ -43,8 +43,11 @@ public class ImPushReportConsumer implements RocketMQListener<ReportEventMessage
             return;
         }
 
+        // 文案由事件自带 title/content 决定（NEW_REPORT / REPORT_RESOLVED / PRODUCT_OFF_SHELF 各自独立），
+        // 商品下架事件不会使用「举报结果」文案。
         Map<String, Object> extra = new LinkedHashMap<>();
         extra.put("report_id", message.getReportId());
+        extra.put("action", message.getAction());
 
         for (String targetUid : message.getTargetUids()) {
             try {

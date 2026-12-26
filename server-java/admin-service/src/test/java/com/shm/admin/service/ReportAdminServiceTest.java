@@ -9,12 +9,14 @@ import com.shm.admin.mapper.UserMapper;
 import com.shm.admin.mq.ReportEventPublisher;
 import com.shm.common.exception.BusinessException;
 import com.shm.common.exception.ErrorCode;
+import com.shm.common.model.dto.message.ReportEventMessage;
 import com.shm.common.model.entity.AdminLog;
 import com.shm.common.model.entity.Notification;
 import com.shm.common.model.entity.Report;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
@@ -167,6 +169,13 @@ class ReportAdminServiceTest {
         // Phase 13: 不应调用跨服务处罚
         verify(coreUserFeign, never()).applyPenalty(anyLong(), any());
         verify(notificationMapper, never()).insert(any());
+        ArgumentCaptor<ReportEventMessage> eventCaptor =
+                ArgumentCaptor.forClass(ReportEventMessage.class);
+        verify(reportEventPublisher, times(2)).publishReportEvent(eventCaptor.capture());
+        for (ReportEventMessage event : eventCaptor.getAllValues()) {
+            assertEquals(1L, event.getReportId());
+            assertEquals(ReportEventMessage.ACTION_REPORT_RESOLVED, event.getAction());
+        }
         assertEquals("resolved", result.get("status"));
     }
 

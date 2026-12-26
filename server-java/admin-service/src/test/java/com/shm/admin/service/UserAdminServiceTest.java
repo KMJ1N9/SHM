@@ -1,10 +1,12 @@
 package com.shm.admin.service;
 
 import com.shm.admin.mapper.AdminLogMapper;
+import com.shm.admin.mapper.NotificationMapper;
 import com.shm.admin.mapper.UserMapper;
 import com.shm.common.exception.BusinessException;
 import com.shm.common.exception.ErrorCode;
 import com.shm.common.model.entity.AdminLog;
+import com.shm.common.model.entity.Notification;
 import com.shm.common.model.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,12 +35,14 @@ class UserAdminServiceTest {
     private UserMapper userMapper;
     @Mock
     private AdminLogMapper adminLogMapper;
+    @Mock
+    private NotificationMapper notificationMapper;
 
     private UserAdminService userAdminService;
 
     @BeforeEach
     void setUp() {
-        userAdminService = new UserAdminService(userMapper, adminLogMapper);
+        userAdminService = new UserAdminService(userMapper, adminLogMapper, notificationMapper);
     }
 
     // ============================================================
@@ -102,6 +106,9 @@ class UserAdminServiceTest {
 
         verify(userMapper).updateStatus(5L, "banned");
         verify(adminLogMapper).insert(any(AdminLog.class));
+        verify(notificationMapper).insert(argThat(n ->
+                "ban".equals(n.getType()) && n.getUserId().equals(5L)
+                        && "账号封禁".equals(n.getTitle())));
         assertEquals("banned", result.get("status"));
     }
 
@@ -144,6 +151,9 @@ class UserAdminServiceTest {
 
         verify(userMapper).updateStatus(5L, "active");
         verify(adminLogMapper).insert(any(AdminLog.class));
+        verify(notificationMapper).insert(argThat(n ->
+                "ban".equals(n.getType()) && n.getUserId().equals(5L)
+                        && "账号解封".equals(n.getTitle())));
         assertEquals("active", result.get("status"));
     }
 

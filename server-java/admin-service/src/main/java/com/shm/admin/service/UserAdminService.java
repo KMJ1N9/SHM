@@ -1,10 +1,12 @@
 package com.shm.admin.service;
 
 import com.shm.admin.mapper.AdminLogMapper;
+import com.shm.admin.mapper.NotificationMapper;
 import com.shm.admin.mapper.UserMapper;
 import com.shm.common.exception.BusinessException;
 import com.shm.common.exception.ErrorCode;
 import com.shm.common.model.entity.AdminLog;
+import com.shm.common.model.entity.Notification;
 import com.shm.common.model.entity.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,10 +28,13 @@ public class UserAdminService {
 
     private final UserMapper userMapper;
     private final AdminLogMapper adminLogMapper;
+    private final NotificationMapper notificationMapper;
 
-    public UserAdminService(UserMapper userMapper, AdminLogMapper adminLogMapper) {
+    public UserAdminService(UserMapper userMapper, AdminLogMapper adminLogMapper,
+                            NotificationMapper notificationMapper) {
         this.userMapper = userMapper;
         this.adminLogMapper = adminLogMapper;
+        this.notificationMapper = notificationMapper;
     }
 
     /**
@@ -74,6 +79,16 @@ public class UserAdminService {
                 .build();
         adminLogMapper.insert(adminLog);
 
+        // 写站内通知（D6：站内通知同步写库为唯一权威）
+        notificationMapper.insert(Notification.builder()
+                .userId(userId)
+                .type("ban")
+                .title("账号封禁")
+                .content("你的账号已被封禁，如有疑问请联系管理员")
+                .isRead(false)
+                .metadata("{\"action\":\"ban\",\"ref_id\":" + adminLog.getId() + "}")
+                .build());
+
         log.info("用户封禁: userId={}, adminId={}", userId, adminId);
 
         User updated = userMapper.findById(userId);
@@ -100,6 +115,16 @@ public class UserAdminService {
                 .targetId(userId)
                 .build();
         adminLogMapper.insert(adminLog);
+
+        // 写站内通知（D6：站内通知同步写库为唯一权威）
+        notificationMapper.insert(Notification.builder()
+                .userId(userId)
+                .type("ban")
+                .title("账号解封")
+                .content("你的账号已解除封禁，可正常登录使用")
+                .isRead(false)
+                .metadata("{\"action\":\"unban\",\"ref_id\":" + adminLog.getId() + "}")
+                .build());
 
         log.info("用户解封: userId={}, adminId={}", userId, adminId);
 

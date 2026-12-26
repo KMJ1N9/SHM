@@ -163,7 +163,7 @@ public class ReportService {
                     .collect(Collectors.toList());
             ReportEventMessage event = ReportEventMessage.builder()
                     .reportId(report.getId())
-                    .action("NEW_REPORT")
+                    .action(ReportEventMessage.ACTION_NEW_REPORT)
                     .title(title)
                     .content(content)
                     .targetUids(adminUids)
