@@ -233,12 +233,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         response.getWriter().write(body);
     }
 
+    /** HTTP 状态码映射（与 GlobalExceptionHandler.mapHttpStatus 一致） */
     private int mapHttpStatus(int code) {
-        if (code >= 1000 && code < 2000) return 401;
-        if (code >= 2000 && code < 3000) return 404;
-        if (code >= 3000 && code < 4000) return 409;
-        if (code >= 4000 && code < 5000) return 400;
-        if (code >= 5000 && code < 6000) return 403;
-        return 500;
+        return code >= 5000 ? 500 : 200;
     }
 }

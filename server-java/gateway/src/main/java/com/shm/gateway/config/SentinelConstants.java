@@ -11,9 +11,9 @@ public final class SentinelConstants {
         // 工具类禁止实例化
     }
 
-    /** 限流 Block 响应 JSON — 与 Node.js code:4006 (RATE_LIMITED) 一致 */
+    /** 限流 Block 响应 JSON — code:4002 (RATE_LIMITED)，统一 {code,message,data} 格式 */
     public static final String BLOCK_RESPONSE =
-            "{\"code\":4006,\"message\":\"请求过于频繁，请稍后再试\",\"data\":null}";
+            "{\"code\":4002,\"message\":\"请求过于频繁，请稍后再试\",\"data\":null}";
 
     /** 敏感 API 资源名 — QPS=10 */
     public static final String RESOURCE_SENSITIVE = "sensitive-api";

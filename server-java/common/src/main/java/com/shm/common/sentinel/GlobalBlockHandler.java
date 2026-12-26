@@ -1,6 +1,8 @@
 package com.shm.common.sentinel;
 
 import com.alibaba.csp.sentinel.slots.block.BlockException;
+import com.shm.common.exception.ErrorCode;
+import com.shm.common.util.ResponseBuilder;
 
 import java.util.Map;
 
@@ -12,7 +14,7 @@ import java.util.Map;
  *
  * <h3>错误码约定</h3>
  * <ul>
- *   <li>4006 — 限流（与 Node.js rate-limiter.js 一致）</li>
+ *   <li>4002 — {@link ErrorCode#RATE_LIMITED}（限流）</li>
  * </ul>
  */
 public final class GlobalBlockHandler {
@@ -28,7 +30,8 @@ public final class GlobalBlockHandler {
      * @return 统一限流响应
      */
     public static Map<String, Object> handleBlock(BlockException e) {
-        return Map.of("code", 4006, "message", "请求过于频繁，请稍后再试");
+        return ResponseBuilder.error(ErrorCode.RATE_LIMITED.getCode(),
+                ErrorCode.RATE_LIMITED.getMessage());
     }
 
     /**
@@ -42,6 +45,7 @@ public final class GlobalBlockHandler {
      * @return 统一限流响应
      */
     public static Map<String, Object> productDetailBlock(Long productId, BlockException e) {
-        return Map.of("code", 4006, "message", "该商品访问过热，请稍后再试");
+        return ResponseBuilder.error(ErrorCode.RATE_LIMITED.getCode(),
+                "该商品访问过热，请稍后再试");
     }
 }

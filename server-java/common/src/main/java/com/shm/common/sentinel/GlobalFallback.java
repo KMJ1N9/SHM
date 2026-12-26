@@ -1,5 +1,8 @@
 package com.shm.common.sentinel;
 
+import com.shm.common.exception.ErrorCode;
+import com.shm.common.util.ResponseBuilder;
+
 import java.util.Map;
 
 /**
@@ -10,7 +13,7 @@ import java.util.Map;
  *
  * <h3>错误码约定</h3>
  * <ul>
- *   <li>6004 — 服务降级（与 Node.js 错误码体系一致，该编码为预留值）</li>
+ *   <li>6999 — {@link ErrorCode#SERVICE_UNAVAILABLE}（服务降级）</li>
  * </ul>
  */
 public final class GlobalFallback {
@@ -26,6 +29,7 @@ public final class GlobalFallback {
      * @return 统一降级响应
      */
     public static Map<String, Object> handleFallback(Throwable t) {
-        return Map.of("code", 6004, "message", "服务暂时不可用，请稍后再试");
+        return ResponseBuilder.error(ErrorCode.SERVICE_UNAVAILABLE.getCode(),
+                "服务暂时不可用，请稍后再试");
     }
 }

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * ErrorCode 枚举单元测试（Phase 11 11.1.4）
  *
- * <p>验证 30 个错误码的 fromCode 反向查找、code 唯一性、范围正确性。
+ * <p>验证 36 个错误码的 fromCode 反向查找、code 唯一性、范围正确性。
  */
 class ErrorCodeTest {
 
@@ -108,9 +108,9 @@ class ErrorCodeTest {
 
     @Test
     void values_shouldHaveExpectedCount() {
-        // 枚举总数 = 36（1 成功 + 4 认证 + 6 资源 + 7 业务 + 9 输入 + 3 权限 + 6 系统）
+        // 枚举总数 = 36（1 成功 + 4 认证 + 6 资源 + 8 业务 + 8 输入 + 3 权限 + 6 系统）
         assertEquals(36, ErrorCode.values().length,
-                "枚举总数应与 Node.js 后端错误码完全一致");
+                "枚举总数应与 ErrorCode 分段定义一致");
     }
 
     // ============================================================

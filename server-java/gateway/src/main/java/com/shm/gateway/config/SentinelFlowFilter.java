@@ -116,14 +116,14 @@ public class SentinelFlowFilter implements WebFilter, Ordered {
         } catch (BlockException e) {
             String traceId = tracer != null && tracer.currentSpan() != null
                     ? tracer.currentSpan().context().traceId() : "-";
-            log.debug("[Sentinel] 限流触发: resource={}, path={}, traceId={}",
+            log.debug("[Sentinel] rate_limited: resource={}, path={}, traceId={}",
                     resource, exchange.getRequest().getURI().getPath(), traceId);
             return blockResponse(exchange);
         }
     }
 
     private Mono<Void> blockResponse(ServerWebExchange exchange) {
-        exchange.getResponse().setStatusCode(HttpStatus.TOO_MANY_REQUESTS);
+        exchange.getResponse().setStatusCode(HttpStatus.OK);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
         DataBuffer buffer = exchange.getResponse()
                 .bufferFactory()

@@ -3,7 +3,7 @@ package com.shm.common.exception;
 import lombok.Getter;
 
 /**
- * 统一错误码枚举（与 Node.js 后端 30 个错误码完全一致）
+ * 统一错误码枚举（共 36 个）
  * <p>
  * 分段规则：0 成功；1xxx 认证与授权；2xxx 资源；3xxx 业务状态冲突；
  * 4xxx 输入与风控；5xxx 权限；6xxx 系统与第三方

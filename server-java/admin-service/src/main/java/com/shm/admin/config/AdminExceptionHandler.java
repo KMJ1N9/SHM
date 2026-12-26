@@ -16,6 +16,8 @@ import java.util.Map;
  * Admin Service 专属异常处理 — 处理 Spring Security 的 AccessDeniedException
  *
  * <p>当 cs 角色尝试 ban/unban（需 admin）时，返回 ROLE_REQUIRED (5002)。
+ * <p>按 D1 业务错误统一 HTTP 200，但 Spring Security {@code AccessDeniedException}
+ * 属于安全边界例外，保留 HTTP 403。
  */
 @RestControllerAdvice
 public class AdminExceptionHandler {

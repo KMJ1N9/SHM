@@ -21,6 +21,7 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -159,14 +160,18 @@ public class JwtAuthGatewayFilter implements WebFilter, Ordered {
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
         try {
-            Map<String, Object> body = Map.of("code", code, "message", message);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("code", code);
+            body.put("message", message);
+            body.put("data", null);
             byte[] bytes = objectMapper.writeValueAsBytes(body);
             DataBuffer buffer = response.bufferFactory().wrap(bytes);
             return response.writeWith(Mono.just(buffer));
         } catch (Exception e) {
             log.error("序列化错误响应失败: {}", e.getMessage(), e);
             // 兜底：返回简单 JSON 字符串
-            String fallback = "{\"code\":" + code + ",\"message\":\"" + message + "\"}";
+            String fallback = "{\"code\":" + code + ",\"message\":\"" + message
+                    + "\",\"data\":null}";
             byte[] bytes = fallback.getBytes(StandardCharsets.UTF_8);
             DataBuffer buffer = response.bufferFactory().wrap(bytes);
             return response.writeWith(Mono.just(buffer));

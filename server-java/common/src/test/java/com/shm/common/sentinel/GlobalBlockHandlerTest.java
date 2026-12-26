@@ -22,19 +22,23 @@ class GlobalBlockHandlerTest {
     // ============================================================
 
     @Test
-    void handleBlock_shouldReturnCode4006() {
+    void handleBlock_shouldReturnCode4002() {
         Map<String, Object> result = GlobalBlockHandler.handleBlock(mockBlock);
 
-        assertEquals(4006, result.get("code"));
+        assertEquals(4002, result.get("code"));
         assertEquals("请求过于频繁，请稍后再试", result.get("message"));
+        assertTrue(result.containsKey("data"));
+        assertNull(result.get("data"));
     }
 
     @Test
-    void productDetailBlock_shouldReturnCode4006() {
+    void productDetailBlock_shouldReturnCode4002() {
         Map<String, Object> result = GlobalBlockHandler.productDetailBlock(1L, mockBlock);
 
-        assertEquals(4006, result.get("code"));
+        assertEquals(4002, result.get("code"));
         assertEquals("该商品访问过热，请稍后再试", result.get("message"));
+        assertTrue(result.containsKey("data"));
+        assertNull(result.get("data"));
     }
 
     // ============================================================
@@ -42,10 +46,12 @@ class GlobalBlockHandlerTest {
     // ============================================================
 
     @Test
-    void handleFallback_shouldReturnCode6004() {
+    void handleFallback_shouldReturnCode6999() {
         Map<String, Object> result = GlobalFallback.handleFallback(new RuntimeException("test"));
 
-        assertEquals(6004, result.get("code"));
+        assertEquals(6999, result.get("code"));
         assertEquals("服务暂时不可用，请稍后再试", result.get("message"));
+        assertTrue(result.containsKey("data"));
+        assertNull(result.get("data"));
     }
 }

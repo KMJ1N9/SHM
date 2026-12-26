@@ -151,6 +151,8 @@ class JwtAuthGatewayFilterTest {
             assertEquals(HttpStatus.OK, response.getStatusCode());
             Map<?, ?> body = objectMapper.readValue(getResponseBody(response), Map.class);
             assertEquals(1001, body.get("code"));
+            assertTrue(body.containsKey("data"));
+            assertNull(body.get("data"));
             assertEquals("请先登录", body.get("message"));
         }
 
@@ -168,6 +170,8 @@ class JwtAuthGatewayFilterTest {
 
             Map<?, ?> body = objectMapper.readValue(getResponseBody(exchange.getResponse()), Map.class);
             assertEquals(1001, body.get("code"));
+            assertTrue(body.containsKey("data"));
+            assertNull(body.get("data"));
         }
 
         @Test
@@ -184,6 +188,8 @@ class JwtAuthGatewayFilterTest {
 
             Map<?, ?> body = objectMapper.readValue(getResponseBody(exchange.getResponse()), Map.class);
             assertEquals(1002, body.get("code")); // JJWT 解析空字符串抛出异常 → 1002
+            assertTrue(body.containsKey("data"));
+            assertNull(body.get("data"));
         }
     }
 
@@ -209,6 +215,8 @@ class JwtAuthGatewayFilterTest {
 
             Map<?, ?> body = objectMapper.readValue(getResponseBody(exchange.getResponse()), Map.class);
             assertEquals(1002, body.get("code"));
+            assertTrue(body.containsKey("data"));
+            assertNull(body.get("data"));
         }
 
         @Test
@@ -230,6 +238,8 @@ class JwtAuthGatewayFilterTest {
 
             Map<?, ?> body = objectMapper.readValue(getResponseBody(exchange.getResponse()), Map.class);
             assertEquals(1002, body.get("code"));
+            assertTrue(body.containsKey("data"));
+            assertNull(body.get("data"));
         }
     }
 

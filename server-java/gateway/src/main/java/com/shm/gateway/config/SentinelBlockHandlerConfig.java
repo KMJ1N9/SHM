@@ -18,9 +18,9 @@ import jakarta.annotation.PostConstruct;
  * Sentinel Gateway Block 响应自定义（Phase 9 + Phase 15 追踪增强）
  *
  * <p>默认 Sentinel Gateway Block 返回空响应，此处自定义为项目统一 JSON 格式：
- * <pre>{@code {"code": 4006, "message": "请求过于频繁，请稍后再试"}}</pre>
+ * <pre>{@code {"code": 4002, "message": "请求过于频繁，请稍后再试", "data": null}}</pre>
  *
- * <p>错误码 4006 对应 Node.js 的 RATE_LIMITED 错误码。
+ * <p>错误码 4002 对应 {@code ErrorCode.RATE_LIMITED}；按 D1 统一返回 HTTP 200。
  */
 @Configuration
 public class SentinelBlockHandlerConfig {
@@ -39,15 +39,15 @@ public class SentinelBlockHandlerConfig {
                 (ServerWebExchange exchange, Throwable ex) -> {
                     String traceId = tracer != null && tracer.currentSpan() != null
                             ? tracer.currentSpan().context().traceId() : MDC.get("traceId");
-                    log.debug("[Sentinel] 限流触发: {} {} traceId={}",
+                    log.debug("[Sentinel] rate_limited: {} {} traceId={}",
                             exchange.getRequest().getMethod(),
                             exchange.getRequest().getURI().getPath(),
                             traceId != null ? traceId : "-");
-                    return ServerResponse.status(HttpStatus.TOO_MANY_REQUESTS)
+                    return ServerResponse.status(HttpStatus.OK)
                             .contentType(MediaType.APPLICATION_JSON)
                             .bodyValue(SentinelConstants.BLOCK_RESPONSE);
                 }
         );
-        log.info("[Sentinel Gateway] 自定义 Block 响应已注册: code=4006, status=429");
+        log.info("[Sentinel Gateway] 自定义 Block 响应已注册: code=4002, status=200");
     }
 }

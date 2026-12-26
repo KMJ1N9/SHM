@@ -27,7 +27,7 @@ import static org.mockito.Mockito.*;
  *
  * <p>覆盖黑名单三种路径：
  * <ol>
- *   <li>用户在黑名单中 → 返回 401（强制下线）</li>
+ *   <li>用户在黑名单中 → 返回 HTTP 200 + body.code=1002（强制下线）</li>
  *   <li>用户不在黑名单中 → 正常通过</li>
  *   <li>Redis 不可用 → 降级放行（可用性优先）</li>
  * </ol>
@@ -60,7 +60,7 @@ class JwtAuthFilterRedisTest {
     // ============================================================
 
     @Test
-    void jwtAuth_blacklistedUser_shouldReturn401() throws Exception {
+    void jwtAuth_blacklistedUser_shouldReturn200WithCode1002() throws Exception {
         // Given: Gateway 路径 — X-User-Id 头存在
         when(request.getMethod()).thenReturn("GET");
         when(request.getRequestURI()).thenReturn("/api/products");
@@ -83,7 +83,9 @@ class JwtAuthFilterRedisTest {
 
         // Then: chain.doFilter 未调用（被拦截）
         verify(chain, never()).doFilter(request, response);
-        verify(response).setStatus(401);
+        verify(response).setStatus(200);
+        assertTrue(writer.toString().contains("\"code\":1002"));
+        assertTrue(writer.toString().contains("\"data\":null"));
         assertTrue(writer.toString().contains("Token 已失效"));
     }
 
@@ -143,7 +145,7 @@ class JwtAuthFilterRedisTest {
     // ============================================================
 
     @Test
-    void jwtAuth_directJwtPath_blacklisted_shouldReturn401() throws Exception {
+    void jwtAuth_directJwtPath_blacklisted_shouldReturn200WithCode1002() throws Exception {
         // Given: 无 X-User-Id（直接 JWT 路径）
         when(request.getMethod()).thenReturn("GET");
         when(request.getRequestURI()).thenReturn("/api/products");
@@ -169,6 +171,9 @@ class JwtAuthFilterRedisTest {
 
         // Then: 被拦截
         verify(chain, never()).doFilter(request, response);
+        verify(response).setStatus(200);
+        assertTrue(writer.toString().contains("\"code\":1002"));
+        assertTrue(writer.toString().contains("\"data\":null"));
         assertTrue(writer.toString().contains("Token 已失效"));
     }
 
