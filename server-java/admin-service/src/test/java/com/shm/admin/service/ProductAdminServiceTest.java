@@ -2,8 +2,8 @@ package com.shm.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shm.admin.mapper.AdminLogMapper;
-import com.shm.admin.mq.ReportEventPublisher;
 import com.shm.admin.mapper.ProductMapper;
+import com.shm.admin.mq.ReportEventPublisher;
 import com.shm.common.exception.BusinessException;
 import com.shm.common.exception.ErrorCode;
 import com.shm.common.model.entity.AdminLog;

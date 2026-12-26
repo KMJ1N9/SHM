@@ -17,13 +17,13 @@
 //
 // Node.js 后端 (端口 3002)：
 // const BASE_URL = 'http://localhost:3002/api';               // ← 模拟器
-// const BASE_URL = 'http://10.48.108.247:3002/api';        // ← 真机 (热点)
-// const BASE_URL = 'http://10.96.197.124:3002/api';          // ← 真机 (校园网)
+// const BASE_URL = 'http://192.168.3.19:3002/api';        // ← 真机 (家里WiFi)
+// const BASE_URL = 'http://10.143.54.247:3002/api';        // ← 真机 (手机热点)
 //
 // Java 后端 (Gateway 端口 8080)：
 // const BASE_URL = 'http://localhost:8080/api';               // ← 模拟器
-const BASE_URL = 'http://10.48.108.247:8080/api';          // ← 真机 (热点)
-// const BASE_URL = 'http://10.96.197.124:8080/api';         // ← 真机 (校园网)
+// const BASE_URL = 'http://192.168.3.19:8080/api';          // ← 真机 (家里WiFi)
+const BASE_URL = 'http://10.143.54.247:8080/api';        // ← 真机 (手机热点)
 // ────────────────────────────────────────────────────────────────
 
 /** 图片服务器 origin，从 BASE_URL 派生 */

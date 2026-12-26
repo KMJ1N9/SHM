@@ -4,8 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shm.admin.mapper.AdminLogMapper;
-import com.shm.admin.mq.ReportEventPublisher;
 import com.shm.admin.mapper.ProductMapper;
+import com.shm.admin.mq.ReportEventPublisher;
 import com.shm.common.exception.BusinessException;
 import com.shm.common.exception.ErrorCode;
 import com.shm.common.model.dto.message.ReportEventMessage;
@@ -17,7 +17,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
