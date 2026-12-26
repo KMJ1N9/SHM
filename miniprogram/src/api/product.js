@@ -21,7 +21,7 @@ import { get, post, put, del } from './index';
  * @param {string} [params.condition]  - 成色筛选
  * @param {number} [params.priceMin]   - 最低价
  * @param {number} [params.priceMax]   - 最高价
- * @param {string} [params.sort]       - 排序：latest | priceAsc | priceDesc
+ * @param {string} [params.sort]       - 排序：latest | price_asc | price_desc
  * @param {number} [params.page]       - 页码，默认 1
  * @param {number} [params.pageSize]   - 每页条数，默认 20
  * @returns {Promise<{list: Array, total: number, page: number, pageSize: number}>}

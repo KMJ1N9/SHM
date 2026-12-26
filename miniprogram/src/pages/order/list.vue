@@ -120,9 +120,8 @@
 /**
  * 订单列表页 — 按状态 Tab 筛选，显示我作为买家/卖家的全部订单
  *
- * 使用游标分页（cursor/limit）替代偏移分页（page/pageSize），
- * O(1) 定位避免 OFFSET 大页码退化。
- * 游标 = 上一页最后一条 id，首页传 null。
+ * 使用偏移分页（page/pageSize），对齐 Java OrderController.list()，
+ * 根据返回的 total 计算 hasMore；role 采用后端默认 both（买家/卖家全部订单）。
  */
 
 import { ref, onMounted } from 'vue';
@@ -137,6 +136,7 @@ import SafeImage from '@/components/SafeImage.vue';
 const statusTabs = [
   { label: '全部', value: '' },
   { label: '待面交', value: 'pending' },
+  { label: '待确认面交', value: 'met_pending' },
   { label: '已面交', value: 'met' },
   { label: '已完成', value: 'completed' },
   { label: '已取消', value: 'cancelled' },
@@ -162,8 +162,9 @@ const orders = ref([]);
 const loading = ref(true);
 const refreshing = ref(false);
 const loadingMore = ref(false);
-const cursor = ref(null);
-const limit = 20;
+const page = ref(1);
+const total = ref(0);
+const pageSize = 20;
 const hasMore = ref(true);
 
 // ============================================================
@@ -171,7 +172,7 @@ const hasMore = ref(true);
 // ============================================================
 async function fetchOrders(reset = false) {
   if (reset) {
-    cursor.value = null;
+    page.value = 1;
     hasMore.value = true;
   }
 
@@ -179,12 +180,10 @@ async function fetchOrders(reset = false) {
 
   try {
     const params = {
-      limit,
+      page: page.value,
+      pageSize,
       status: activeStatus.value || undefined,
     };
-    if (!reset && cursor.value) {
-      params.cursor = cursor.value;
-    }
 
     const result = await getOrderList(params);
 
@@ -209,8 +208,9 @@ async function fetchOrders(reset = false) {
       orders.value.push(...parsed);
     }
 
-    cursor.value = result.cursor || null;
-    hasMore.value = result.hasMore ?? false;
+    total.value = Number(result.total || 0);
+    page.value += 1;
+    hasMore.value = orders.value.length < total.value;
   } catch (err) {
     uni.showToast({ title: err.message || '加载失败', icon: 'none' });
   }
@@ -489,6 +489,11 @@ onShow(() => {
   &.status-pending {
     background: #E6F7FF;
     .status-text { color: #1890FF; }
+  }
+
+  &.status-met_pending {
+    background: $color-primary-light;
+    .status-text { color: $color-warning; }
   }
 
   &.status-met {

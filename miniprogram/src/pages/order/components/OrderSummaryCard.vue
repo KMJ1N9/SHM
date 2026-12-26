@@ -57,7 +57,7 @@
       </view>
       <view v-if="order.cancelled_by" class="info-item">
         <text class="info-label">取消方</text>
-        <text class="info-value">{{ order.cancelled_by === 'buyer' ? '买家' : '卖家' }}</text>
+        <text class="info-value">{{ order.cancelled_by === 'buyer' ? '买家' : order.cancelled_by === 'system' ? '系统' : '卖家' }}</text>
       </view>
     </view>
   </view>
@@ -269,6 +269,10 @@ function goProduct() {
   &.status-pending {
     background: #E6F7FF;
     .status-text { color: #1890FF; }
+  }
+  &.status-met_pending {
+    background: $color-primary-light;
+    .status-text { color: $color-warning; }
   }
   &.status-met {
     background: #FFF7E6;

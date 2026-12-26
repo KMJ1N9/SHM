@@ -203,8 +203,8 @@ const HOT_KEYWORDS = ['教材', '电子产品', '生活用品', '运动户外', 
 
 const sortTabs = [
   { label: '最新', value: 'latest' },
-  { label: '价格↑', value: 'priceAsc' },
-  { label: '价格↓', value: 'priceDesc' },
+  { label: '价格↑', value: 'price_asc' },
+  { label: '价格↓', value: 'price_desc' },
 ];
 
 // ============================================================

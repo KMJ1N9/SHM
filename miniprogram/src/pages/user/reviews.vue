@@ -174,10 +174,8 @@
 /**
  * 评价记录页 — 三维度汇总统计 + 评价列表
  *
- * 使用游标分页（cursor/limit）替代偏移分页（page/pageSize），
- * O(1) 定位避免 OFFSET 大页码退化。
- * 游标 = 上一页最后一条 id，首页传 null。
- * summary 聚合统计始终为全量，不受 cursor 影响。
+ * 使用偏移分页（page/pageSize），对齐 Java ReviewController.list()，
+ * 根据返回的 total 计算 hasMore；summary 聚合统计始终为全量，不受分页影响。
  */
 
 import { ref, onMounted } from 'vue';
@@ -197,8 +195,9 @@ const loading = ref(true);
 const errorMsg = ref('');
 const refreshing = ref(false);
 const loadingMore = ref(false);
-const cursor = ref(null);
-const limit = 20;
+const page = ref(1);
+const total = ref(0);
+const pageSize = 20;
 const hasMore = ref(true);
 
 const userStore = useUserStore();
@@ -208,17 +207,14 @@ const userStore = useUserStore();
 // ============================================================
 async function fetchReviews(reset = false) {
   if (reset) {
-    cursor.value = null;
+    page.value = 1;
     hasMore.value = true;
   }
 
   if (!reset && !hasMore.value) return;
 
   try {
-    const params = { limit };
-    if (!reset && cursor.value) {
-      params.cursor = cursor.value;
-    }
+    const params = { page: page.value, pageSize };
 
     const result = await getUserReviews(userStore.user.id, params);
 
@@ -230,8 +226,9 @@ async function fetchReviews(reset = false) {
       reviews.value.push(...(result.list || []));
     }
 
-    cursor.value = result.cursor || null;
-    hasMore.value = result.hasMore ?? false;
+    total.value = Number(result.total || 0);
+    page.value += 1;
+    hasMore.value = reviews.value.length < total.value;
   } catch (err) {
     uni.showToast({ title: err.message || '加载失败', icon: 'none' });
   }

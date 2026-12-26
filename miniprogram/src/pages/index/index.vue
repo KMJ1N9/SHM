@@ -131,7 +131,8 @@ const showFilter = ref(false);
 
 /** 商品列表 */
 const list = ref([]);
-const cursor = ref(null);
+const page = ref(1);
+const total = ref(0);
 const loading = ref(false);
 const hasMore = ref(true);
 
@@ -142,11 +143,9 @@ const leftList = computed(() => list.value.filter((_, i) => i % 2 === 0));
 const rightList = computed(() => list.value.filter((_, i) => i % 2 === 1));
 
 /**
- * 加载商品列表（游标分页：无限滚动）
+ * 加载商品列表（偏移分页：无限滚动，对齐 Java ProductController.list）
  *
- * 使用 cursor 替代 page 实现 O(1) 定位，避免大数据量下
- * OFFSET 的性能退化。每次返回 cursor（上一页最后一条 id）
- * 和 hasMore 标志。
+ * 使用 page/pageSize 请求，根据后端返回的 total 计算 hasMore。
  *
  * @param {boolean} [reset=false] — 是否重置（下拉刷新/筛选切换时重置）
  */
@@ -155,7 +154,7 @@ async function loadProducts(reset = false) {
   if (!reset && !hasMore.value) return;
 
   if (reset) {
-    cursor.value = null;
+    page.value = 1;
     list.value = [];
     hasMore.value = true;
   }
@@ -163,13 +162,10 @@ async function loadProducts(reset = false) {
   loading.value = true;
   try {
     const params = {
-      limit: 20,
+      page: page.value,
+      pageSize: 20,
       sort: 'latest',
     };
-    // 非重置时传入游标
-    if (!reset && cursor.value) {
-      params.cursor = cursor.value;
-    }
     // 侧边栏筛选优先，回退到顶部 Tab
     const category = filters.category || activeCategory.value;
     if (category) params.category = category;
@@ -178,15 +174,12 @@ async function loadProducts(reset = false) {
     if (filters.priceMax) params.priceMax = filters.priceMax;
 
     const data = await listProducts(params);
+    const rows = data.list || [];
 
-    if (reset) {
-      list.value = data.list || [];
-    } else {
-      list.value = [...list.value, ...(data.list || [])];
-    }
-
-    cursor.value = data.cursor;
-    hasMore.value = data.hasMore;
+    list.value = reset ? rows : [...list.value, ...rows];
+    total.value = Number(data.total || 0);
+    page.value += 1;
+    hasMore.value = list.value.length < total.value;
   } catch (err) {
     uni.showToast({ title: err.message || '加载失败', icon: 'none', duration: 1500 });
   } finally {
