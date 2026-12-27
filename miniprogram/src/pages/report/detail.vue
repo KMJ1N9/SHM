@@ -229,7 +229,7 @@ function goOrder() {
 // ============================================================
 function previewEvidence(index) {
   const urls = evidenceImages.value.map(url => resolveImageUrl(url));
-  uni.previewImage({ current: index, urls });
+  uni.previewImage({ current: urls[index] || '', urls });
 }
 
 // ============================================================

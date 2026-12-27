@@ -18,8 +18,8 @@
       <text class="about-section-title">技术栈</text>
       <view class="tech-stack">
         <text class="tech-item">uni-app (Vue 3) + SCSS</text>
-        <text class="tech-item">Node.js + Express</text>
-        <text class="tech-item">MySQL</text>
+        <text class="tech-item">Java 17 + Spring Boot 3 / Spring Cloud</text>
+        <text class="tech-item">MySQL + Redis + MyBatis</text>
         <text class="tech-item">腾讯云 IM + COS</text>
       </view>
     </view>

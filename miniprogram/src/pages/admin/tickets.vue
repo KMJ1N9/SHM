@@ -146,7 +146,22 @@
         </view>
 
         <view class="modal-field">
-          <text class="modal-label">扣减信誉分（选填，0-100）</text>
+          <text class="modal-label">处罚类型</text>
+          <view class="penalty-options">
+            <view
+              v-for="opt in penaltyOptions"
+              :key="opt.value"
+              class="penalty-option"
+              :class="{ 'penalty-option--active': resolveModal.penalty === opt.value }"
+              @click="resolveModal.penalty = opt.value"
+            >
+              <text>{{ opt.label }}</text>
+            </view>
+          </view>
+        </view>
+
+        <view v-if="resolveModal.penalty === 'deduct_credit'" class="modal-field">
+          <text class="modal-label">扣减信誉分（0-100）</text>
           <input
             v-model="resolveModal.deductCredit"
             class="modal-input"
@@ -243,9 +258,17 @@ const resolveModal = reactive({
   visible: false,
   ticket: null,
   resolution: '',
+  penalty: 'none',
   deductCredit: '',
   submitting: false,
 });
+
+/** 与 Java ResolveTicketRequest.penalty 对齐（F46） */
+const penaltyOptions = [
+  { value: 'none', label: '仅说明' },
+  { value: 'deduct_credit', label: '扣信誉分' },
+  { value: 'ban', label: '封禁用户' },
+];
 
 // ============================================================
 // 数据加载
@@ -343,6 +366,7 @@ function handleProcess(ticket) {
 function openResolveModal(ticket) {
   resolveModal.ticket = ticket;
   resolveModal.resolution = '';
+  resolveModal.penalty = 'none';
   resolveModal.deductCredit = '';
   resolveModal.submitting = false;
   resolveModal.visible = true;
@@ -357,7 +381,9 @@ function closeResolveModal() {
 async function handleResolve() {
   if (!resolveModal.resolution || resolveModal.submitting) return;
 
-  const deductCredit = parseInt(resolveModal.deductCredit, 10) || 0;
+  const deductCredit = resolveModal.penalty === 'deduct_credit'
+    ? (parseInt(resolveModal.deductCredit, 10) || 0)
+    : 0;
   if (deductCredit < 0 || deductCredit > 100) {
     uni.showToast({ title: '扣分值需在 0-100 之间', icon: 'none' });
     return;
@@ -367,6 +393,7 @@ async function handleResolve() {
   try {
     await resolveTicket(resolveModal.ticket.id, {
       resolution: resolveModal.resolution,
+      penalty: resolveModal.penalty,
       deduct_credit: deductCredit,
     });
     uni.showToast({ title: '裁决完成', icon: 'success' });
@@ -739,6 +766,28 @@ onShow(() => {
   background: $color-bg;
   border-radius: $radius-card;
   box-sizing: border-box;
+}
+
+.penalty-options {
+  display: flex;
+  gap: 12rpx;
+}
+
+.penalty-option {
+  flex: 1;
+  height: 64rpx;
+  line-height: 64rpx;
+  text-align: center;
+  font-size: $text-sm;
+  color: $color-body;
+  background: $color-bg;
+  border-radius: $radius-card;
+
+  &--active {
+    color: $color-primary;
+    background: $color-primary-light;
+    font-weight: $weight-medium;
+  }
 }
 
 .modal-buttons {

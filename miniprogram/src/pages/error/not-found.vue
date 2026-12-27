@@ -13,9 +13,8 @@
 /**
  * 404 页面 — 全局页面未找到时的降级展示
  *
- * 集成方式（后续轮次）：
- *   在 App.vue 的 onPageNotFound 事件中调用 uni.navigateTo 跳转到此页面。
- *   小程序不支持传统的 404 catch-all 路由，需通过框架事件手动跳转。
+ * 集成方式：App.vue 的 onPageNotFound 事件中 redirectTo 跳转到此页面（F45）。
+ * 小程序不支持传统的 404 catch-all 路由，需通过框架事件手动跳转。
  */
 function goHome() {
   uni.switchTab({ url: '/pages/index/index' });

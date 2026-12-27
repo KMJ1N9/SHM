@@ -102,6 +102,7 @@ import { ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import {
   listNotifications,
+  unreadCount,
   markRead,
   markAllRead,
 } from '@/api/notification';
@@ -155,8 +156,11 @@ async function loadNotifications() {
     }
 
     const result = await listNotifications(params);
-    notifications.value = result.list || [];
-    hasMore.value = notifications.value.length < (result.total || 0);
+    const list = result.list || [];
+    notifications.value = list;
+    hasMore.value = result.total != null
+      ? notifications.value.length < result.total
+      : list.length >= 20;
     currentPage = 1;
 
     // 检测是否有未读
@@ -187,7 +191,9 @@ async function loadMore() {
     const result = await listNotifications(params);
     const newItems = result.list || [];
     notifications.value.push(...newItems);
-    hasMore.value = notifications.value.length < (result.total || 0);
+    hasMore.value = result.total != null
+      ? notifications.value.length < result.total
+      : newItems.length >= 20;
     currentPage += 1;
   } catch (err) {
     console.warn('[Notify] 加载更多失败:', err.message || err);
@@ -266,10 +272,16 @@ async function onMarkAllRead() {
 // ============================================================
 
 /**
- * 检查列表中是否有未读通知
+ * 以 unreadCount() 接口为准检查未读通知（F47）
+ * 接口不可用时回退为已加载列表的未读判断。
  */
-function checkUnread() {
-  hasUnread.value = notifications.value.some((n) => !n.is_read);
+async function checkUnread() {
+  try {
+    const result = await unreadCount();
+    hasUnread.value = (result?.count || 0) > 0;
+  } catch {
+    hasUnread.value = notifications.value.some((n) => !n.is_read);
+  }
 }
 
 /**
@@ -284,6 +296,7 @@ function getTypeIcon(type) {
     report_result: '📋',
     report_new: '🚩',
     credit_change: '🛡️',
+    ban: '⛔',
   };
   return icons[type] || '📢';
 }

@@ -237,6 +237,8 @@ const isPageVisible = ref(true);
 // ============================================================
 
 let onMessageReceived = null;
+/** 页面是否已卸载（防止延迟就绪回调在卸载后重复注册监听） */
+let pageUnloaded = false;
 
 // ============================================================
 // 页面生命周期
@@ -271,6 +273,9 @@ onHide(() => {
 onShow(() => {
   isPageVisible.value = true;
 
+  // 冷启动 IM 延迟就绪时补注册监听（F39）
+  registerMessageListener();
+
   // 从其他页面返回时刷新消息（拉取隐藏期间到达的新消息）
   if (!loadingInitial.value && conversationId.value) {
     loadLatestMessages();
@@ -279,6 +284,7 @@ onShow(() => {
 });
 
 onUnload(() => {
+  pageUnloaded = true;
   // 移除消息监听
   if (onMessageReceived) {
     const tim = getTim();
@@ -397,8 +403,14 @@ async function sendMessage() {
  * 注册 MESSAGE_RECEIVED 事件监听
  */
 function registerMessageListener() {
+  if (pageUnloaded || onMessageReceived) return;
+
   const tim = getTim();
-  if (!tim) return;
+  if (!tim || !isIMReady()) {
+    // 冷启动 IM 尚未就绪：等待 SDK_READY 后补注册，避免漏收新消息
+    waitForReady(8000).then(() => registerMessageListener()).catch(() => {});
+    return;
+  }
 
   onMessageReceived = (event) => {
     // 页面隐藏时跳过处理 — 避免在用户不知情时标记已读

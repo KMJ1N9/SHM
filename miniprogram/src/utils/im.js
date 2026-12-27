@@ -23,8 +23,11 @@ import { useAppStore } from '@/store/app';
 
 // ---- 常量 ----
 
-/** IM SDK 日志级别：0=DEBUG（排查 IM 连接问题时开启），1=ERROR */
-const LOG_LEVEL = 0; // 强制 DEBUG 级别，暴露 SDK 内部网络请求详情
+/** 开发环境标识（Vite/uni-app 构建时注入） */
+const IS_DEV = typeof process !== 'undefined' && process.env?.NODE_ENV === 'development';
+
+/** IM SDK 日志级别：0=DEBUG（仅开发环境），2=ERROR（生产避免泄露聊天内容） */
+const LOG_LEVEL = IS_DEV ? 0 : 2;
 
 /** 登录重试最大次数 */
 const MAX_LOGIN_RETRIES = 3;
@@ -89,14 +92,16 @@ function writePeerProfileCache(data) {
 
 /**
  * 创建 TIM 实例（仅创建，不登录）
+ * @param {number|string} sdkAppId - 由后端 GET /api/im/user-sig 下发的真实 SDKAppID
  * @returns {Object} TIM 实例
  */
-function createTIM() {
+function createTIM(sdkAppId) {
   if (tim) return tim;
 
-  // SDKAppID 从服务端 UserSig 响应中获取，此处用占位值
-  // 实际登录前会通过 getUserSig() 获取正确的 sdkAppId
-  tim = TIM.create({ SDKAppID: 1600145841 });
+  if (sdkAppId === undefined || sdkAppId === null || String(sdkAppId).trim() === '') {
+    throw new Error('IM SDKAppID 未从后端下发，无法初始化 IM');
+  }
+  tim = TIM.create({ SDKAppID: Number(sdkAppId) });
 
   // 设置日志级别
   tim.setLogLevel(LOG_LEVEL);
@@ -225,11 +230,10 @@ export async function initIM() {
   isInitializing = true;
 
   try {
-    const instance = createTIM();
-
-    // 获取 UserSig（只获取一次，重试时复用，避免无效网络请求）
-    const { userId, userSig } = await getUserSig();
-    console.log('[IM] UserSig 获取成功, userId:', userId);
+    // 获取 UserSig 与真实 SDKAppID（只获取一次，重试时复用，避免无效网络请求）
+    const { userId, userSig, sdkAppId } = await getUserSig();
+    const instance = createTIM(sdkAppId);
+    console.log('[IM] UserSig 获取成功, userId:', userId, 'sdkAppId:', sdkAppId);
 
     // 登录循环（最多 MAX_LOGIN_RETRIES 次尝试）
     // 使用循环而非递归，避免 isInitializing 死锁：

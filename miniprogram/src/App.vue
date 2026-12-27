@@ -1,6 +1,6 @@
 <script setup>
 import { watch, nextTick } from 'vue';
-import { onLaunch, onShow, onHide } from '@dcloudio/uni-app';
+import { onLaunch, onShow, onHide, onPageNotFound } from '@dcloudio/uni-app';
 import { useUserStore } from '@/store/user';
 import { useAppStore } from '@/store/app';
 import { initIM } from '@/utils/im';
@@ -115,6 +115,11 @@ onHide(() => {
 
   // 后台时停止轮询
   stopNotifyPolling();
+});
+
+// 未匹配路由兜底跳转 404 页（F45；小程序不支持 pages.json catch-all 路由）
+onPageNotFound(() => {
+  uni.redirectTo({ url: '/pages/error/not-found' });
 });
 
 // ============================================================

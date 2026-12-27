@@ -41,7 +41,9 @@ const IMAGE_ORIGIN = BASE_URL.replace(/\/api$/, '');
  */
 function resolveImageUrl(url) {
   if (!url) return '';
-  // 替换 hardcoded localhost:3000 → 当前服务器 origin（适配模拟器/真机/IP 变更）
+  // 相对路径（如 /images/user_6/xxx.jpg，F43 后服务端上传统一返回此格式）→ 补全当前 origin
+  if (url.startsWith('/')) return IMAGE_ORIGIN + url;
+  // 替换历史 hardcoded localhost:3000 → 当前服务器 origin（适配模拟器/真机/IP 变更）
   let resolved = url.replace(/^http:\/\/localhost:3000/, IMAGE_ORIGIN);
   // 处理图片上传时 BASE_URL 的 IP 与当前 BASE_URL 的 IP 不同的情况。
   // 开发环境下图片 URL 格式为 http://<ip>:3000/images/...，
@@ -173,7 +175,53 @@ async function callRefreshAPI() {
 
   const { accessToken, refreshToken: newRefreshToken } = body.data;
   saveTokens(accessToken, newRefreshToken);
+
+  // 同步 Pinia Store（若已初始化），避免并发刷新后 Store 状态短暂滞后（F48）
+  // 动态 import 避免 api/index.js 与 store/user.js 形成循环依赖
+  try {
+    const { useUserStore } = await import('@/store/user');
+    const userStore = useUserStore();
+    if (userStore.accessToken) {
+      userStore.accessToken = accessToken;
+      if (newRefreshToken) userStore.refreshToken = newRefreshToken;
+    }
+  } catch {
+    // Pinia 尚未初始化时由 store/user.js:initAuth 兜底
+  }
+
   return { accessToken, refreshToken: newRefreshToken };
+}
+
+/** 网络异常入口弹窗防重入 */
+let showingNetworkEntry = false;
+
+/**
+ * 提供跳转网络异常页的入口（F45）
+ *
+ * 网络断开或服务端不可用（code >= 6000）时，弹窗引导用户查看
+ * pages/error/network 进行网络诊断，不强制打断当前页面操作流程。
+ */
+function redirectToNetworkError(reason) {
+  if (showingNetworkEntry) return;
+  const pages = getCurrentPages();
+  const currentPage = pages[pages.length - 1];
+  if (currentPage && currentPage.route === 'pages/error/network') return;
+
+  showingNetworkEntry = true;
+  uni.showModal({
+    title: '网络连接异常',
+    content: `${reason || '服务暂时不可用'}，是否前往网络诊断页？`,
+    confirmText: '查看诊断',
+    cancelText: '稍后重试',
+    success: (res) => {
+      if (res.confirm) {
+        uni.navigateTo({ url: '/pages/error/network' });
+      }
+    },
+    complete: () => {
+      showingNetworkEntry = false;
+    },
+  });
 }
 
 /**
@@ -242,6 +290,7 @@ async function request(options) {
 
   // 网络层错误（无网络、DNS 解析失败等）
   if (networkErr) {
+    redirectToNetworkError('网络连接失败，请检查网络后重试');
     throw new Error('网络连接失败，请检查网络后重试');
   }
 
@@ -301,6 +350,11 @@ async function request(options) {
     clearAuth();
     uni.reLaunch({ url: '/pages/auth/login' });
     throw new Error(body.message || '账号已被限制使用');
+  }
+
+  // 服务不可用类错误（6000+）提供网络诊断页入口
+  if (typeof body.code === 'number' && body.code >= 6000) {
+    redirectToNetworkError(body.message || '服务暂时不可用');
   }
 
   // 其他业务错误（参数校验失败、业务冲突等）

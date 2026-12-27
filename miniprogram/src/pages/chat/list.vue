@@ -97,7 +97,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import TIM from 'tim-wx-sdk';
 import { resolveImageUrl } from '@/api/index';
@@ -346,16 +346,37 @@ function goHome() {
 // 生命周期
 // ============================================================
 
+/** 会话更新监听回调引用（用于 onUnmounted 清理，避免监听泄漏） */
+let onConversationUpdated = null;
+let pageUnmounted = false;
+
+function registerConversationListener() {
+  if (pageUnmounted || onConversationUpdated) return;
+  const tim = getTim();
+  if (!tim || !isIMReady()) {
+    waitForReady(8000).then(() => registerConversationListener()).catch(() => {});
+    return;
+  }
+  // 注：tim-wx-sdk v2.27.6 事件名为 CONVERSATION_LIST_UPDATED
+  onConversationUpdated = () => {
+    loadConversations();
+  };
+  tim.on(TIM.EVENT.CONVERSATION_LIST_UPDATED, onConversationUpdated);
+}
+
 onMounted(() => {
   loadConversations();
+  registerConversationListener();
+});
 
-  // 注册会话更新监听
-  const tim = getTim();
-  if (tim) {
-    // 注：tim-wx-sdk v2.27.6 事件名为 CONVERSATION_LIST_UPDATED
-    tim.on(TIM.EVENT.CONVERSATION_LIST_UPDATED, () => {
-      loadConversations();
-    });
+onUnmounted(() => {
+  pageUnmounted = true;
+  if (onConversationUpdated) {
+    const tim = getTim();
+    if (tim) {
+      tim.off(TIM.EVENT.CONVERSATION_LIST_UPDATED, onConversationUpdated);
+    }
+    onConversationUpdated = null;
   }
 });
 
