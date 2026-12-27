@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * 编辑商品请求（所有字段可选，与 Node.js productService.update 一致）
  *
- * <p>前端发送 snake_case JSON，JacksonConfig 反序列化默认驼峰，需显式映射。
+ * <p>JacksonConfig 已配置 SNAKE_CASE 双向，显式 {@code @JsonProperty} 仅用于兼容 camelCase 字段。
  */
 @Data
 @Builder

@@ -7,9 +7,10 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.zip.Deflater;
+import java.util.zip.DeflaterOutputStream;
 
 /**
  * 腾讯云 IM UserSig 生成服务（TLS 2.0 标准）
@@ -117,17 +118,15 @@ public class UserSigService {
         return secretKey.getBytes(StandardCharsets.UTF_8);
     }
 
-    /** zlib deflate 压缩（含 zlib 头，与 Node.js zlib.deflateSync / 官方 Java 实现一致） */
+    /** zlib deflate 流式完整压缩（含 zlib 头，与 Node.js zlib.deflateSync / 官方 Java 实现一致） */
     private byte[] deflate(byte[] input) {
-        Deflater deflater = new Deflater(Deflater.DEFAULT_COMPRESSION); // nowrap=false → 含 zlib 头
-        deflater.setInput(input);
-        deflater.finish();
-        byte[] buf = new byte[4096];
-        int len = deflater.deflate(buf);
-        deflater.end();
-        byte[] result = new byte[len];
-        System.arraycopy(buf, 0, result, 0, len);
-        return result;
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (DeflaterOutputStream dos = new DeflaterOutputStream(baos)) {
+            dos.write(input);
+        } catch (Exception e) {
+            throw new RuntimeException("UserSig zlib 压缩失败", e);
+        }
+        return baos.toByteArray();
     }
 
     /** JSON 字符串转义（仅处理双引号和反斜杠） */

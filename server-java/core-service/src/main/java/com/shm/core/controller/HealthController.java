@@ -17,8 +17,8 @@ import java.util.TreeMap;
 /**
  * 健康检查控制器 — 聚合检查 MySQL / Redis / 磁盘空间等
  *
- * <p>直接遍历 {@link HealthContributorRegistry} 获取所有注册的健康指示器状态。
- * 与 Node.js 的 GET /api/health 响应格式兼容。
+ * <p>直接遍历 {@link HealthContributorRegistry} 获取所有注册的健康指示器状态；
+ * 顶层 {@code status} 统一为 {@code healthy}/{@code unhealthy}，与 admin-service、im-connector 一致。
  */
 @RestController
 public class HealthController {
@@ -32,13 +32,13 @@ public class HealthController {
     @GetMapping("/api/health")
     public Map<String, Object> health() {
         Map<String, Object> components = new TreeMap<>();
-        String overallStatus = "UP";
+        String overallStatus = "healthy";
 
         for (NamedContributor<HealthContributor> entry : registry) {
             String name = entry.getName();
             String status = resolveStatus(entry.getContributor());
             if ("DOWN".equals(status)) {
-                overallStatus = "DOWN";
+                overallStatus = "unhealthy";
             }
             components.put(name, status);
         }

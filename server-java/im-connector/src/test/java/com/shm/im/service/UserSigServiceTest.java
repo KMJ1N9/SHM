@@ -141,6 +141,21 @@ class UserSigServiceTest {
     }
 
     @Test
+    @DisplayName("超长输入 deflate 流式压缩完整，可无误解压还原（F36）")
+    void shouldDeflateLargeInputCompletely() throws Exception {
+        var method = UserSigService.class.getDeclaredMethod("deflate", byte[].class);
+        method.setAccessible(true);
+        byte[] input = ("{\"TLS.identifier\":\"" + "x".repeat(20000) + "\",\"TLS.expire\":604800}")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] compressed = (byte[]) method.invoke(userSigService, (Object) input);
+
+        try (var inflater = new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(compressed))) {
+            byte[] restored = inflater.readAllBytes();
+            assertArrayEquals(input, restored, "deflate 输出必须完整还原超出 4096 字节缓冲的输入");
+        }
+    }
+
+    @Test
     @DisplayName("包含特殊字符的 userId 能正常序列化")
     void shouldHandleSpecialCharactersInUserId() {
         String sig = userSigService.generateUserSig("user\"quote\\backslash");

@@ -1,8 +1,8 @@
 package com.shm.im.controller;
 
+import com.shm.im.config.ImageStoragePathResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -43,12 +42,8 @@ public class ImageServingController {
 
     private final Path imageDir;
 
-    public ImageServingController(@Value("${image.storage.path:#{null}}") String configuredPath) {
-        if (configuredPath != null && !configuredPath.isBlank()) {
-            this.imageDir = Paths.get(configuredPath).toAbsolutePath().normalize();
-        } else {
-            this.imageDir = resolveImageDir();
-        }
+    public ImageServingController(ImageStoragePathResolver pathResolver) {
+        this.imageDir = pathResolver.getImageDir();
         log.info("[ImageServingController] 图片存储目录: {}", imageDir.toAbsolutePath());
     }
 
@@ -100,35 +95,4 @@ public class ImageServingController {
         }
     }
 
-    /**
-     * 自动探测图片存储目录（与 {@code StaticResourceConfig} 逻辑相同）
-     */
-    private static Path resolveImageDir() {
-        Path cwd = Paths.get("").toAbsolutePath();
-        log.info("[ImageServingController] 当前工作目录: {}", cwd);
-
-        // 候选路径 — 按优先级排序：先精确后宽泛。
-        // 注意：../../server/public/images 在 cwd=SHM/ 时解析为错误目录，
-        // 若该目录因历史原因存在（如 createDirectories 残留），会提前命中而跳过
-        // 正确的 server/public/images。因此将 server/public/images 放在首位。
-        String[][] candidates = {
-            {"server/public/images", "cwd = SHM/"},
-            {"../server/public/images", "cwd = server-java/"},
-            {"../../server/public/images", "cwd = im-connector/"},
-        };
-
-        for (String[] c : candidates) {
-            Path path = cwd.resolve(c[0]).normalize();
-            log.info("[ImageServingController] 探测候选路径 [{}]: {}", c[1], path);
-            if (Files.isDirectory(path)) {
-                log.info("[ImageServingController] ✅ 命中候选路径 [{}]: {}", c[1], path);
-                return path;
-            }
-            log.info("[ImageServingController] ❌ 未命中 [{}]", c[1]);
-        }
-
-        Path fallback = cwd.resolve("../../server/public/images").normalize();
-        log.warn("[ImageServingController] 所有候选路径均不存在，使用兜底: {}", fallback);
-        return fallback;
-    }
 }

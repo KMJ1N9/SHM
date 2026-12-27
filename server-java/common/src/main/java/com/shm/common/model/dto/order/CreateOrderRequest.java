@@ -9,9 +9,7 @@ import lombok.NoArgsConstructor;
 /**
  * 创建订单请求（与 Node.js orderService.create 参数一致）
  *
- * <p>前端发送 snake_case JSON（{@code {"product_id": 123}}），
- * JacksonConfig 的 {@code SnakeCaseForBoth} 将 setter 也转换为 snake_case，
- * 因此反序列化自动将 JSON "product_id" 映射到 Java productId。
+ * <p>JacksonConfig 已配置 SNAKE_CASE 双向，显式 {@code @JsonProperty} 仅用于兼容 camelCase 字段。
  */
 @Data
 @NoArgsConstructor

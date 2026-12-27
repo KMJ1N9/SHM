@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
  * 编辑个人资料请求（与 Node.js userService.updateProfile 的 allowed 字段一致）
  *
  * <p>所有字段可选，只更新传入的非 null 字段。
- * <p>前端发送 snake_case JSON，JacksonConfig 反序列化默认驼峰，需显式映射。
+ * <p>JacksonConfig 已配置 SNAKE_CASE 双向，显式 {@code @JsonProperty} 仅用于兼容 camelCase 字段。
  */
 @Data
 @NoArgsConstructor

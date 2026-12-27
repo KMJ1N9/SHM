@@ -1,11 +1,11 @@
 package com.shm.im.controller;
 
 import com.shm.common.util.ResponseBuilder;
+import com.shm.im.config.ImageStoragePathResolver;
 import com.shm.im.service.CosService;
 import jakarta.validation.constraints.Positive;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -13,7 +13,6 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -23,7 +22,8 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * <p>生产环境：前端拿 STS 临时密钥直传 COS，图片不经过服务器。
  * <p>开发环境（COS 未配置真实凭证时）：前端回退到 {@code POST /api/upload/image}，
- * 图片存储于服务端文件系统，由 {@code StaticResourceConfig} 提供静态文件访问。
+ * 图片存储于服务端文件系统，由 {@code ImageServingController} 提供静态文件访问；
+ * 目录由 {@link ImageStoragePathResolver} 统一解析。
  *
  * <p>安全模型：Gateway 的 {@code JwtAuthGatewayFilter} 验证 JWT → 注入 {@code X-User-Id} 请求头 →
  * 本控制器从请求头读取（与 Node.js {@code req.user.id} 行为一致，用户无法伪造）。
@@ -47,40 +47,9 @@ public class UploadController {
     private final CosService cosService;
     private final Path imageStoragePath;
 
-    public UploadController(CosService cosService,
-                            @Value("${image.storage.path:#{null}}") String configuredPath) {
+    public UploadController(CosService cosService, ImageStoragePathResolver pathResolver) {
         this.cosService = cosService;
-        if (configuredPath != null && !configuredPath.isBlank()) {
-            this.imageStoragePath = Paths.get(configuredPath).toAbsolutePath().normalize();
-        } else {
-            this.imageStoragePath = resolveImageDir();
-        }
-    }
-
-    /**
-     * 自动探测图片存储目录（与 ImageServingController 逻辑完全一致）
-     */
-    private static Path resolveImageDir() {
-        Path cwd = Paths.get("").toAbsolutePath();
-        // 候选路径 — 按优先级排序。
-        // 注意：../../server/public/images 在 cwd=SHM/ 时解析为错误目录，
-        // 若该目录因历史原因存在（如 createDirectories 残留），会提前命中而跳过
-        // 正确的 server/public/images。因此将 server/public/images 放在首位。
-        String[][] candidates = {
-            {"server/public/images", "cwd = SHM/"},
-            {"../server/public/images", "cwd = server-java/"},
-            {"../../server/public/images", "cwd = im-connector/"},
-        };
-        for (String[] c : candidates) {
-            Path path = cwd.resolve(c[0]).normalize();
-            if (Files.isDirectory(path)) {
-                log.info("[UploadController] 图片存储目录命中 [{}]: {}", c[1], path);
-                return path;
-            }
-        }
-        Path fallback = cwd.resolve("../../server/public/images").normalize();
-        log.warn("[UploadController] 所有候选路径均不存在，使用兜底: {}", fallback);
-        return fallback;
+        this.imageStoragePath = pathResolver.getImageDir();
     }
 
     /**

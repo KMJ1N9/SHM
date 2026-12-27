@@ -134,7 +134,7 @@ def test_health(r: TestRunner):
     resp = r.api("GET", "/health")
     r.assert_ok(resp)
     data = resp.json()["data"]
-    assert data["status"] == "UP", f"服务状态: {data.get('status')}"
+    assert data["status"] == "healthy", f"服务状态: {data.get('status')}"
     components = data.get("components", {})
     r.log("INFO", f"组件: {', '.join(f'{k}={v}' for k, v in sorted(components.items()))}")
 

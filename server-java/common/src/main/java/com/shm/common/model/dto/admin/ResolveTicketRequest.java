@@ -9,7 +9,7 @@ import lombok.Data;
 /**
  * 裁决工单请求（与 Node.js adminController.resolveTicket 的 req.body 一致）
  *
- * <p>前端发送 snake_case JSON，JacksonConfig 反序列化默认驼峰，需显式映射。
+ * <p>JacksonConfig 已配置 SNAKE_CASE 双向，显式 {@code @JsonProperty} 仅用于兼容 camelCase 字段。
  */
 @Data
 public class ResolveTicketRequest {
