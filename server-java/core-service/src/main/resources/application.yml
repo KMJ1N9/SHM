@@ -72,10 +72,11 @@ internal:
 admin:
   auto-phones: ${ADMIN_AUTO_PHONES:}
 
+# 微信小程序凭证（仅读取现有环境变量，不硬编码、不更换密钥；Batch 9 F53）
 app:
   wechat:
-    app-id: ${WX_APP_ID}
-    app-secret: ${WX_APP_SECRET}
+    app-id: ${WX_APPID:${WX_APP_ID:}}
+    app-secret: ${WX_SECRET:${WX_APP_SECRET:}}
 
 # ── Redis 缓存 (Phase 10) ──
 spring.data.redis:

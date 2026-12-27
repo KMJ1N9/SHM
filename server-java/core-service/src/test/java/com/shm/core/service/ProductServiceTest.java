@@ -141,12 +141,10 @@ class ProductServiceTest {
 
         Map<String, Object> result = productService.detail(1L, 5L, "user");
 
-        @SuppressWarnings("unchecked")
-        Map<String, Object> product = (Map<String, Object>) result.get("product");
-        assertNotNull(product);
-        assertEquals("MacBook Pro", product.get("title"));
-        assertNotNull(product.get("seller"));
-        assertNotNull(product.get("review_summary"));
+        // Java ProductService.detail() 直接返回扁平商品 Map，无 result.get("product") 包裹（F49）
+        assertEquals("MacBook Pro", result.get("title"));
+        assertNotNull(result.get("seller"));
+        assertNotNull(result.get("review_summary"));
     }
 
     @Test
@@ -159,7 +157,7 @@ class ProductServiceTest {
 
         Map<String, Object> result = productService.detail(2L, 10L, "user");
 
-        assertNotNull(result.get("product"));
+        assertEquals("下架商品", result.get("title"));
     }
 
     @Test
@@ -172,7 +170,7 @@ class ProductServiceTest {
 
         Map<String, Object> result = productService.detail(3L, 99L, "admin");
 
-        assertNotNull(result.get("product"));
+        assertEquals("管理员查看", result.get("title"));
     }
 
     @Test

@@ -1,6 +1,6 @@
 # Campus Market — Java 分布式后端
 
-校园二手交易平台（广州应用科技学院肇庆校区 C2C 二手交易平台）的 Spring Cloud 微服务后端，与 Node.js 后端共享同一 API 契约，可无缝切换。
+校园二手交易平台（广州应用科技学院肇庆校区 C2C 二手交易平台）的 Spring Cloud 微服务后端，**是本项目唯一维护的后端基准**；Node.js 后端（`server/`）仅历史归档。接入方式见 [docs/双后端切换说明.md](../docs/双后端切换说明.md)。
 
 ## 架构概览
 
@@ -54,7 +54,7 @@
 | Maven | **3.9+** | 构建管理 |
 | MySQL | **8.0+** | 数据库，需预先创建空库 |
 | Redis | **7.4+** | 缓存 + Token 黑名单 + 分布式锁 |
-| Nacos | **2.5+** | 服务发现 + 配置中心（必须启动） |
+| Nacos | **2.5+** | 服务发现 + 配置中心（本地默认关闭，可通过 `NACOS_DISCOVERY_ENABLED=true` 启用） |
 
 ## 快速开始
 
@@ -272,10 +272,10 @@ server-java/
 | 8 | 中间件 + 契约验证 | ✅ |
 | 9 | Sentinel 流控熔断 | ✅ |
 | 10 | Redis 缓存层 | ✅ |
-| 11 | 测试与回归（330 test, 326 pass） | ✅ |
-| 12 | 文档与交付（SpringDoc + README） | 🔄 |
-| 13 | Seata 分布式事务 | ✅ |
-| 14 | RocketMQ 消息驱动 | ❌ |
-| 15 | Zipkin 全链路追踪 | ❌ |
+| 11 | 测试与回归（415 test, 0 fail, 4 条件跳过） | ✅ |
+| 12 | 文档与交付（SpringDoc + README） | ✅ |
+| 13 | Seata 分布式事务（默认关闭，`SEATA_ENABLED=true` 条件启用） | ✅ |
+| 14 | RocketMQ 消息驱动（默认关闭，消费者仅 IM 推送/审计） | ✅ |
+| 15 | Zipkin 全链路追踪（TraceIdFilter + 采样默认 0.1） | ✅ |
 | 16 | Redisson 分布式锁增强 | ✅ |
-| 17 | Sentinel 限流补全 | ❌ |
+| 17 | Sentinel 限流补全（统一 `FlowRuleManager` + `SentinelOriginConfig`） | ✅ |

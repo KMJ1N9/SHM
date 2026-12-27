@@ -89,11 +89,11 @@ class JwtUtilTest {
     void refreshToken_shouldFailWithAccessKey() {
         String refreshToken = jwtUtil.generateRefreshToken(1L, 0);
 
-        // refresh token 是有效的 refresh token
+        // refresh token 由 refresh 密钥签发，用 access 密钥验证必须失败（F49 名实一致）
+        JwtUtil otherUtil = new JwtUtil(ACCESS_SECRET, ACCESS_SECRET);
+        assertThrows(JwtException.class, () -> otherUtil.validateRefreshToken(refreshToken));
+        // 原始 util 用正确 refresh 密钥验证应成功
         assertTrue(jwtUtil.isRefreshToken(refreshToken));
-        // access token 不应被识别为 refresh token
-        assertFalse(jwtUtil.isRefreshToken(
-                jwtUtil.generateAccessToken(1L, "user", 0)));
     }
 
     // ============================================================

@@ -2,6 +2,7 @@ package com.shm.core;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shm.common.model.entity.User;
+import com.shm.core.feign.AdminLogFeign;
 import com.shm.core.feign.ImConnectorFeign;
 import com.shm.core.mapper.UserMapper;
 import com.shm.core.security.UserPrincipal;
@@ -10,7 +11,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
+import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.MediaType;
@@ -24,10 +30,12 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -54,7 +62,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @author Claude Code
  * @since 2026-06-14
  */
-@SpringBootTest(classes = TestCoreApplication.class)
+@SpringBootTest(classes = TestCoreApplication.class,
+        properties = "management.health.redis.enabled=false")
 @ActiveProfiles("test")
 @AutoConfigureMockMvc(addFilters = false)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -72,11 +81,23 @@ class CoreServiceE2ETest {
     @MockBean
     private ImConnectorFeign imConnectorFeign;
 
+    /** Seata 审计日志 Feign 分支：E2E 中直接返回成功，不依赖 admin-service */
+    @MockBean
+    private AdminLogFeign adminLogFeign;
+
     @MockBean
     private StringRedisTemplate stringRedisTemplate;
 
     @MockBean
     private RedisConnectionFactory redisConnectionFactory;
+
+    /** 防止 RedisReactiveHealthContributorAutoConfiguration 因无 Reactive 工厂而启动失败 */
+    @MockBean
+    private ReactiveRedisConnectionFactory reactiveRedisConnectionFactory;
+
+    /** Redisson 分布式锁路径（Phase 16 / Batch 9 F49）：避免 E2E 依赖真实 Redis */
+    @MockBean
+    private RedissonClient redissonClient;
 
     /** 测试买家（每个 @Transactional 测试中创建，自动回滚） */
     private User testBuyer;
@@ -91,7 +112,7 @@ class CoreServiceE2ETest {
     private UserPrincipal sellerPrincipal;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         // 创建测试用户（在 @Transactional 事务中，测试结束自动回滚）
         testBuyer = new User();
         testBuyer.setPhone("13820000101");
@@ -120,17 +141,27 @@ class CoreServiceE2ETest {
         buyerPrincipal = new UserPrincipal(testBuyer);
         sellerPrincipal = new UserPrincipal(testSeller);
 
-        // Mock Redis：允许获取分布式锁，缓存全部未命中
+        // Mock Redisson DistributedLocker：tryAcquire 返回可用 RLock，避免真实 Redis 依赖
+        RLock mockLock = mock(RLock.class);
+        when(mockLock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
+        when(redissonClient.getLock(anyString())).thenReturn(mockLock);
+
+        // Mock Redis 缓存：全部未命中，scan 返回空游标
         @SuppressWarnings("unchecked")
-        ValueOperations<String, String> valueOps = org.mockito.Mockito.mock(ValueOperations.class);
+        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOps);
         when(valueOps.setIfAbsent(anyString(), anyString(), any(Duration.class)))
                 .thenReturn(true);
         when(stringRedisTemplate.hasKey(anyString())).thenReturn(false);
+        @SuppressWarnings("unchecked")
+        Cursor<String> emptyCursor = mock(Cursor.class);
+        when(emptyCursor.hasNext()).thenReturn(false);
+        when(stringRedisTemplate.scan(any(ScanOptions.class))).thenReturn(emptyCursor);
 
-        // Mock IM：消息推送成功
+        // Mock IM 与审计日志 Feign：消息推送与 Seata 审计分支均成功
         when(imConnectorFeign.sendSystemMessage(anyString(), anyString(), anyString(), any()))
                 .thenReturn(Map.of("code", 0));
+        when(adminLogFeign.createLog(any())).thenReturn(Map.of("code", 0));
     }
 
     @AfterEach
@@ -270,9 +301,9 @@ class CoreServiceE2ETest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data").value(nullValue()));
 
-        // 验证已删除（status="deleted" → detail 返回 NOT_FOUND = HTTP 404 + code 2001）
+        // 验证已删除（D1 业务错误统一 HTTP 200 + body.code=2001 NOT_FOUND）
         mockMvc.perform(get("/api/products/" + productId))
-                .andExpect(status().isNotFound())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(2001));
     }
 
@@ -336,7 +367,7 @@ class CoreServiceE2ETest {
     @Test
     @org.junit.jupiter.api.Order(9)
     @Transactional
-    @DisplayName("E2E-03c: PUT /api/orders/:id/mark-as-met — 卖家标记面交")
+    @DisplayName("E2E-03c: PUT /api/orders/:id/met — 卖家发起面交（双向确认）")
     void orderLifecycle_markAsMet() throws Exception {
         Long orderId = prepareOrder();
 
@@ -344,22 +375,30 @@ class CoreServiceE2ETest {
         mockMvc.perform(put("/api/orders/" + orderId + "/met"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.status").value("met"));
+                .andExpect(jsonPath("$.data.status").value("met_pending"))
+                .andExpect(jsonPath("$.data.met_initiated_by").value(testSeller.getId()));
     }
 
     @Test
     @org.junit.jupiter.api.Order(10)
     @Transactional
-    @DisplayName("E2E-03d: PUT /api/orders/:id/confirm — 买家确认收货")
+    @DisplayName("E2E-03d: 面交双向确认 → PUT /api/orders/:id/confirm — 买家确认收货")
     void orderLifecycle_confirm() throws Exception {
         Long orderId = prepareOrder();
 
-        // 卖家标记面交
+        // 卖家发起面交 → met_pending
         loginAs(sellerPrincipal);
-        mockMvc.perform(put("/api/orders/" + orderId + "/met"));
+        mockMvc.perform(put("/api/orders/" + orderId + "/met"))
+                .andExpect(jsonPath("$.data.status").value("met_pending"));
 
-        // 买家确认收货
+        // 买家确认面交 → met
         loginAs(buyerPrincipal);
+        mockMvc.perform(put("/api/orders/" + orderId + "/met/confirm"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.status").value("met"));
+
+        // 买家确认收货 → completed
         mockMvc.perform(put("/api/orders/" + orderId + "/confirm"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -412,9 +451,9 @@ class CoreServiceE2ETest {
     @DisplayName("E2E-04b: 获取不存在的商品详情应返回 NOT_FOUND")
     void productDetail_notFound_shouldReturnError() throws Exception {
         loginAs(buyerPrincipal);
-        // BusinessException(NOT_FOUND) → GlobalExceptionHandler 映射为 HTTP 404
+        // BusinessException(NOT_FOUND) → D1 统一 HTTP 200 + body.code=2001
         mockMvc.perform(get("/api/products/99999999"))
-                .andExpect(status().isNotFound())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(2001));
     }
 

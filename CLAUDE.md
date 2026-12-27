@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **共享基础设施：** 腾讯云 IM + COS / GitHub Actions CI（Node.js + Java 双流水线）
 
-**当前阶段：** Node.js 后端 13 轮迭代全部完成 ✅ | Java 后端 Phase 0~11 完成 ✅，Phase 12 待开始。双后端细节见 [docs/双后端切换说明.md](docs/双后端切换说明.md)。
+**当前阶段：** **Java 后端为唯一维护基准**（`server-java/`：common / gateway / core-service / admin-service / im-connector，均已完成并持续修复）；Node.js 后端（`server/`）为历史归档，不再维护、不再作为契约基准或对照对象。Java 接入方式见 [docs/双后端切换说明.md](docs/双后端切换说明.md)。
 
 ---
 
@@ -112,11 +112,12 @@ common/ — 共享库（实体类/DTO/枚举/ErrorCode/ResponseBuilder/JwtUtil/S
 - **core-service/** — 核心业务：Controller → Service → Repository → Mapper（MyBatis XML）。JWT 鉴权（OncePerRequestFilter + tokenVersion + 封禁检查）+ 订单 FOR UPDATE 悲观锁 + Redis 缓存
 - **admin-service/** — 管理后台：用户管理/商品下架/数据看板/审计日志/敏感词库。通过 Feign 调用 core-service（X-Internal-Token 共享密钥鉴权）
 - **im-connector/** — IM + COS 连接器：UserSig 生成（HMAC-SHA256）+ COS STS 临时密钥。内部 API 共享密钥鉴权
-- **common/** — 5 服务共享：14 实体类 + DTO/枚举 + ErrorCode（30 枚举，与 Node.js 一一对应）+ BusinessException + ResponseBuilder + PageResult + JwtUtil + SensitiveWordFilter
+- **common/** — 5 服务共享：14 实体类 + DTO/枚举 + ErrorCode（36 个枚举，Java 唯一权威）+ BusinessException + ResponseBuilder + PageResult + JwtUtil + SensitiveWordFilter
 
-**与 Node.js 后端的契约一致性：**
-- 相同端点路径（43 个 API）、相同响应格式 `{ code, message, data }`、相同错误码体系（30 个 ErrorCode）、相同 JWT 鉴权行为
-- 前端改一行 `BASE_URL` 即可切换后端。API 对比验证方式见 [docs/双后端切换说明.md](docs/双后端切换说明.md)
+**Java 契约（唯一权威）：**
+- 统一响应 `{ code, message, data }`；业务错误统一 HTTP 200 + `body.code`（`code >= 5000` 保留 500，Spring Security AccessDeniedException 保留 403）
+- 偏移分页 `page/pageSize` + `total`；排序 `price_asc/price_desc`；面交状态机 `pending ↔ met_pending → met → completed/cancelled`
+- 前端只以 `server-java/` 契约为准；Node 后端 `server/` 仅历史归档，不作为对齐目标。接入方式见 [docs/双后端切换说明.md](docs/双后端切换说明.md)
 
 **关键设计模式：**
 - `FOR UPDATE` 悲观锁 — confirmOrder/cancelOrder 防并发状态错乱（与 Node.js transaction() 等价）
@@ -361,7 +362,7 @@ JWT 双 Token：Access Token（短期）+ Refresh Token（长期）。登录时�
 
 本项目安装了 **6 个技能包**（共 540+ skill）。核心原则：**先查场景路由表（§6.7），再按需深入具体 skill。**
 
-**本项目技术栈是 uni-app (Vue 3) + SCSS + Node.js/Express + Spring Boot/MyBatis + MySQL，非 React + Tailwind。任何 skill 调用前必须判断技术栈兼容性。Java 代码遵循 MyBatis + Spring Security 体系，禁止引入 JPA/Hibernate。**
+**本项目生效技术栈是 uni-app (Vue 3) + SCSS + Java 17 / Spring Boot 3 / Spring Cloud / MyBatis + MySQL + Redis，非 React + Tailwind；Node.js/Express 后端仅历史归档、不再维护。任何 skill 调用前必须判断技术栈兼容性。Java 代码遵循 MyBatis + Spring Security 体系，禁止引入 JPA/Hibernate。**
 
 ---
 

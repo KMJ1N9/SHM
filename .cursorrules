@@ -63,8 +63,9 @@
 
 ## 文件引用
 
-- 设计 Token：miniprogram/styles/tokens.scss
-- 页面路由：miniprogram/pages.json
+- 设计 Token：miniprogram/src/styles/tokens.scss
+- 页面路由：miniprogram/src/pages.json
+- 后端唯一基准：server-java/（Java 17 + Spring Boot 3 / Spring Cloud），Node 后端 server/ 仅历史归档、不再维护
 - 编码规范：CLAUDE.md §5
 - 架构文档：docs/技术架构文档.md
 - UI 设计：docs/UI设计系统文档.md

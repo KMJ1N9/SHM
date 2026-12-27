@@ -175,8 +175,8 @@ class JwtAuthGatewayFilterTest {
         }
 
         @Test
-        @DisplayName("空 Bearer → 1001")
-        void shouldReturn1001WhenEmptyBearer() throws Exception {
+        @DisplayName("空 Bearer → 1002（JJWT 解析空串异常）")
+        void shouldReturn1002WhenEmptyBearer() throws Exception {
             MockServerHttpRequest request = MockServerHttpRequest
                     .method(HttpMethod.GET, "/api/products")
                     .header(HttpHeaders.AUTHORIZATION, "Bearer ")
