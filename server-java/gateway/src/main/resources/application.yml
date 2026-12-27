@@ -133,16 +133,16 @@ jwt:
   access-secret: ${JWT_ACCESS_SECRET}
   refresh-secret: ${JWT_REFRESH_SECRET}
 
-# ── 日志（DEBUG + 文件输出） ──
+# ── 日志（INFO + 文件输出，见 logback-spring.xml 滚动策略） ──
 logging:
   file:
     name: logs/gateway.log
   level:
-    com.shm.gateway: DEBUG
-    org.springframework.cloud.gateway: DEBUG
-    org.springframework.cloud.loadbalancer: DEBUG
-    reactor.netty: DEBUG
-    reactor.netty.http.client: TRACE
+    com.shm.gateway: INFO
+    org.springframework.cloud.gateway: INFO
+    org.springframework.cloud.loadbalancer: INFO
+    reactor.netty: INFO
+    reactor.netty.http.client: INFO
 
 # ── LoadBalancer 缓存 ──
 spring.cloud.loadbalancer.cache.enabled: true
@@ -179,21 +179,8 @@ spring.cloud.sentinel:
         group-id: DEFAULT_GROUP
         data-type: json
         rule-type: flow
-    # Gateway 流控规则（兼容保留，供 SentinelDashboard 可视化）
-    gw-flow:
-      nacos:
-        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
-        data-id: sentinel-gateway-flow-rules
-        group-id: DEFAULT_GROUP
-        data-type: json
-        rule-type: gw-flow
-    gw-api-group:
-      nacos:
-        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
-        data-id: sentinel-gateway-api-groups
-        group-id: DEFAULT_GROUP
-        data-type: json
-        rule-type: gw-api-group
+    # 说明：仅保留 rule-type: flow 数据源；GatewayFlowRule/gw-api-group 已移除，
+    # 避免 Sentinel Dashboard 出现不生效的重复规则（D9 统一收敛到 SentinelFlowFilter）。
 
 # ── 全链路追踪（Phase 15）+ 监控指标（Prometheus）──
 management:
@@ -209,7 +196,18 @@ management:
       application: ${spring.application.name}
   tracing:
     sampling:
-      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
   zipkin:
     tracing:
       endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+
+---
+# ── dev profile：本地联调保持全量采样，便于链路排障 ──
+spring:
+  config:
+    activate:
+      on-profile: dev
+management:
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}

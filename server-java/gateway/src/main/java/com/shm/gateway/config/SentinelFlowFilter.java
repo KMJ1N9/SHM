@@ -131,8 +131,9 @@ public class SentinelFlowFilter implements WebFilter, Ordered {
         return exchange.getResponse().writeWith(Mono.just(buffer));
     }
 
+    /** 顺序 -2：位于 TraceIdFilter(-3) 之后、JwtAuthGatewayFilter(-1) 之前，限流日志可携带 TraceId */
     @Override
     public int getOrder() {
-        return Ordered.HIGHEST_PRECEDENCE;
+        return -2;
     }
 }

@@ -81,7 +81,7 @@ public class JwtAuthGatewayFilter implements WebFilter, Ordered {
         this.objectMapper = objectMapper;
     }
 
-    /** 最高优先级，在其他 Filter 之前执行 */
+    /** 顺序 -1：位于 TraceIdFilter(-3)、SentinelFlowFilter(-2) 之后 */
     @Override
     public int getOrder() {
         return -1;
