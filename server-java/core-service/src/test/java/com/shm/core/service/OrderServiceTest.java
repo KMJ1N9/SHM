@@ -105,7 +105,7 @@ class OrderServiceTest {
         when(creditProps.getTradeThreshold()).thenReturn(60);
 
         // 幂等检查无已有订单
-        when(orderRepo.findByIdempotentKey("1_100")).thenReturn(null);
+        when(orderRepo.findActiveByBuyerAndProduct(1L, 100L)).thenReturn(null);
 
         // 锁定商品
         Product product = Product.builder()
@@ -157,7 +157,7 @@ class OrderServiceTest {
                 .productSnapshot("{}")
                 .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now())
                 .build();
-        when(orderRepo.findByIdempotentKey("1_100")).thenReturn(existing);
+        when(orderRepo.findActiveByBuyerAndProduct(1L, 100L)).thenReturn(existing);
 
         Map<String, Object> result = orderService.create(1L, 80, req);
 
@@ -182,7 +182,7 @@ class OrderServiceTest {
                 .productSnapshot("{}")
                 .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now())
                 .build();
-        when(orderRepo.findByIdempotentKey("1_100")).thenReturn(existing);
+        when(orderRepo.findActiveByBuyerAndProduct(1L, 100L)).thenReturn(existing);
 
         Map<String, Object> result = orderService.create(1L, 80, req);
 
@@ -197,7 +197,7 @@ class OrderServiceTest {
         CreateOrderRequest req = new CreateOrderRequest();
         req.setProductId(100L);
         when(creditProps.getTradeThreshold()).thenReturn(60);
-        when(orderRepo.findByIdempotentKey("1_100")).thenReturn(null);
+        when(orderRepo.findActiveByBuyerAndProduct(1L, 100L)).thenReturn(null);
 
         BusinessException ex = assertThrows(BusinessException.class, () ->
                 orderService.create(1L, 80, req));
@@ -224,7 +224,7 @@ class OrderServiceTest {
         CreateOrderRequest req = new CreateOrderRequest();
         req.setProductId(100L);
         when(creditProps.getTradeThreshold()).thenReturn(60);
-        when(orderRepo.findByIdempotentKey("1_100")).thenReturn(null);
+        when(orderRepo.findActiveByBuyerAndProduct(1L, 100L)).thenReturn(null);
 
         // 自己卖的商品
         Product product = Product.builder()
@@ -246,7 +246,7 @@ class OrderServiceTest {
         CreateOrderRequest req = new CreateOrderRequest();
         req.setProductId(100L);
         when(creditProps.getTradeThreshold()).thenReturn(60);
-        when(orderRepo.findByIdempotentKey("1_100")).thenReturn(null);
+        when(orderRepo.findActiveByBuyerAndProduct(1L, 100L)).thenReturn(null);
 
         Product product = Product.builder()
                 .id(100L).sellerId(10L).status("reserved").build();
@@ -257,6 +257,113 @@ class OrderServiceTest {
 
         assertEquals(ErrorCode.PRODUCT_NOT_ACTIVE.getCode(), ex.getCode());
         verify(distributedLocker).release(rLock);
+    }
+
+    /** 为「取消后重新下单」场景 Mock 恢复为 active 的商品与买卖家 */
+    private void mockProductAndUsersForRecreate() {
+        Product product = Product.builder()
+                .id(100L).sellerId(10L).title("测试商品").status("active")
+                .originalPrice(new BigDecimal("100")).price(new BigDecimal("50"))
+                .tradeLocation("图书馆").images("[]").negotiable(true)
+                .description("描述").category("电子产品").condition("良好")
+                .build();
+        when(productRepo.findByIdForUpdate(100L)).thenReturn(product);
+        when(userRepo.findById(10L)).thenReturn(User.builder().id(10L).nickname("卖家").build());
+        when(userRepo.findById(1L)).thenReturn(User.builder().id(1L).nickname("买家").build());
+    }
+
+    @Test
+    void create_afterCancelledOrder_shouldCreateNewOrderWithSequentialKey() {
+        mockLockAcquired();
+        CreateOrderRequest req = new CreateOrderRequest();
+        req.setProductId(100L);
+        when(creditProps.getTradeThreshold()).thenReturn(60);
+
+        String baseKey = "1_100";
+        // 没有进行中的订单；历史 met_pending 取消单占用基础键
+        when(orderRepo.findActiveByBuyerAndProduct(1L, 100L)).thenReturn(null);
+        when(orderRepo.findByIdempotentKey(baseKey)).thenReturn(
+                Order.builder().id(5L).status("cancelled").cancelledBy("buyer")
+                        .idempotentKey(baseKey).build());
+        when(orderRepo.findByIdempotentKey(baseKey + "_2")).thenReturn(null);
+        mockProductAndUsersForRecreate();
+
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        when(orderRepo.create(any(Order.class))).thenAnswer(inv -> {
+            Order o = inv.getArgument(0);
+            o.setId(9L);
+            return o;
+        });
+
+        Map<String, Object> result = orderService.create(1L, 80, req);
+
+        assertEquals(true, result.get("created"));
+        assertEquals(9L, result.get("id"));
+        assertEquals("pending", result.get("status"));
+        verify(orderRepo).create(captor.capture());
+        assertEquals(baseKey + "_2", captor.getValue().getIdempotentKey());
+        verify(productRepo).updateStatus(100L, "reserved");
+        verify(distributedLocker).release(rLock);
+    }
+
+    @Test
+    void create_afterTimeoutOrder_shouldCreateNewOrderWithSequentialKey() {
+        mockLockAcquired();
+        CreateOrderRequest req = new CreateOrderRequest();
+        req.setProductId(100L);
+        when(creditProps.getTradeThreshold()).thenReturn(60);
+
+        String baseKey = "1_100";
+        when(orderRepo.findActiveByBuyerAndProduct(1L, 100L)).thenReturn(null);
+        when(orderRepo.findByIdempotentKey(baseKey)).thenReturn(
+                Order.builder().id(6L).status("timeout").cancelledBy("system")
+                        .idempotentKey(baseKey).build());
+        when(orderRepo.findByIdempotentKey(baseKey + "_2")).thenReturn(null);
+        mockProductAndUsersForRecreate();
+
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        when(orderRepo.create(any(Order.class))).thenAnswer(inv -> {
+            Order o = inv.getArgument(0);
+            o.setId(10L);
+            return o;
+        });
+
+        Map<String, Object> result = orderService.create(1L, 80, req);
+
+        assertEquals(true, result.get("created"));
+        assertEquals(10L, result.get("id"));
+        verify(orderRepo).create(captor.capture());
+        assertEquals(baseKey + "_2", captor.getValue().getIdempotentKey());
+    }
+
+    @Test
+    void create_multipleTerminalOrders_shouldAllocateNextAvailableKey() {
+        mockLockAcquired();
+        CreateOrderRequest req = new CreateOrderRequest();
+        req.setProductId(100L);
+        when(creditProps.getTradeThreshold()).thenReturn(60);
+
+        String baseKey = "1_100";
+        when(orderRepo.findActiveByBuyerAndProduct(1L, 100L)).thenReturn(null);
+        when(orderRepo.findByIdempotentKey(baseKey)).thenReturn(
+                Order.builder().id(5L).status("cancelled").idempotentKey(baseKey).build());
+        when(orderRepo.findByIdempotentKey(baseKey + "_2")).thenReturn(
+                Order.builder().id(6L).status("cancelled").idempotentKey(baseKey + "_2").build());
+        when(orderRepo.findByIdempotentKey(baseKey + "_3")).thenReturn(null);
+        mockProductAndUsersForRecreate();
+
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        when(orderRepo.create(any(Order.class))).thenAnswer(inv -> {
+            Order o = inv.getArgument(0);
+            o.setId(11L);
+            return o;
+        });
+
+        Map<String, Object> result = orderService.create(1L, 80, req);
+
+        assertEquals(true, result.get("created"));
+        verify(orderRepo).create(captor.capture());
+        assertEquals(baseKey + "_3", captor.getValue().getIdempotentKey());
     }
 
     // ============================================================

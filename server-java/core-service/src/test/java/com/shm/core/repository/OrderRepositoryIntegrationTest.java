@@ -348,6 +348,31 @@ class OrderRepositoryIntegrationTest {
         assertNull(found.getMetInitiatedBy());
     }
 
+    @Test
+    @org.junit.jupiter.api.Order(99)
+    @Transactional
+    void findActiveByBuyerAndProduct_shouldIgnoreCancelledOrders() {
+        ensureUsers();
+        Product product = createTestProduct(testSeller.getId(), "订单测试商品-活跃判定");
+
+        String baseKey = "order_test_active_" + testBuyer.getId() + "_" + product.getId();
+        Order cancelled = buildOrder(product.getId(), testBuyer.getId(), testSeller.getId(), baseKey);
+        cancelled.setStatus("cancelled");
+        cancelled.setCancelledBy("buyer");
+        orderMapper.insert(cancelled);
+
+        // 终态订单不参与活跃判定，但基础幂等键仍被占用（需分配新键）
+        assertNull(orderMapper.findActiveByBuyerAndProduct(testBuyer.getId(), product.getId()));
+        assertNotNull(orderMapper.findByIdempotentKey(baseKey));
+
+        // 重新下单后应命中新的活跃订单
+        Order active = buildOrder(product.getId(), testBuyer.getId(), testSeller.getId(), baseKey + "_2");
+        orderMapper.insert(active);
+        Order found = orderMapper.findActiveByBuyerAndProduct(testBuyer.getId(), product.getId());
+        assertNotNull(found);
+        assertEquals(active.getId(), found.getId());
+    }
+
     // ---- helpers ----
 
     private Order buildOrder(Long productId, Long buyerId, Long sellerId, String idempotentKey) {

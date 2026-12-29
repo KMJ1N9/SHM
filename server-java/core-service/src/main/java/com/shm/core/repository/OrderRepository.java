@@ -45,6 +45,11 @@ public class OrderRepository {
         return mapper.findByIdempotentKey(key);
     }
 
+    /** 查询买家与商品之间仍在进行中的订单（仅此类订单参与下单幂等） */
+    public Order findActiveByBuyerAndProduct(Long buyerId, Long productId) {
+        return mapper.findActiveByBuyerAndProduct(buyerId, productId);
+    }
+
     public List<Order> listByUserRole(Long userId, String role, String status, int offset, int limit) {
         return mapper.listByUserRole(userId, role, status, offset, limit);
     }

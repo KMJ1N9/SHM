@@ -46,6 +46,16 @@ public interface OrderMapper {
     Order findByIdempotentKey(String key);
 
     /**
+     * 查询买家与商品之间仍在进行中的订单（下单幂等判定）。
+     * 终态（cancelled / timeout / completed）订单不参与幂等，允许取消后重新购买。
+     */
+    @Select("SELECT id, product_id, buyer_id, seller_id, status, cancelled_by, met_initiated_by, idempotent_key, product_snapshot, met_at, confirmed_at, created_at, updated_at FROM orders " +
+            "WHERE buyer_id = #{buyerId} AND product_id = #{productId} " +
+            "AND status IN ('pending','met_pending','met','disputed') " +
+            "ORDER BY id DESC LIMIT 1")
+    Order findActiveByBuyerAndProduct(@Param("buyerId") Long buyerId, @Param("productId") Long productId);
+
+    /**
      * 按用户角色查询订单列表 — 实现在 OrderMapper.xml
      */
     List<Order> listByUserRole(@Param("userId") Long userId, @Param("role") String role,

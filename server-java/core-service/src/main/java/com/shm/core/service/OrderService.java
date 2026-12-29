@@ -46,7 +46,9 @@ import java.util.concurrent.TimeUnit;
  *   met → cancelled (仅买家)
  * </pre>
  *
- * <p>幂等性：${buyer_id}_${product_id} 作为 idempotent_key。
+ * <p>幂等性：以 ${buyer_id}_${product_id} 为基础键，仅复用进行中订单
+ * （pending / met_pending / met / disputed）；取消、超时、完成等终态订单不阻塞重新下单，
+ * 再次下单时自动分配新的序号键（如 ${buyer_id}_${product_id}_2）。
  */
 @Service
 public class OrderService {
@@ -103,9 +105,8 @@ public class OrderService {
         RLock lock = distributedLocker.tryAcquire(lockKey, ORDER_LOCK_TTL, TimeUnit.SECONDS);
         if (lock == null) {
             log.warn("下单分布式锁冲突: buyerId={}, productId={}", buyerId, data.getProductId());
-            // 获取锁失败 → 检查是否是幂等请求（并发场景下第一个请求已创建订单）
-            String idempotentKey = buyerId + "_" + data.getProductId();
-            Order existing = orderRepo.findByIdempotentKey(idempotentKey);
+            // 获取锁失败 → 检查是否是幂等请求（并发场景下第一个请求已创建进行中订单）
+            Order existing = orderRepo.findActiveByBuyerAndProduct(buyerId, data.getProductId());
             if (existing != null) {
                 Map<Long, User> lockUsers = fetchUsersForOrder(existing.getBuyerId(), existing.getSellerId());
                 Map<String, Object> result = toOrderMap(existing, lockUsers);
@@ -124,15 +125,16 @@ public class OrderService {
 
     /** 下单核心逻辑（锁内执行） */
     private Map<String, Object> doCreate(Long buyerId, int creditScore, CreateOrderRequest data) {
-        // 幂等性检查
-        String idempotentKey = buyerId + "_" + data.getProductId();
-        Order existing = orderRepo.findByIdempotentKey(idempotentKey);
-        if (existing != null) {
-            Map<Long, User> idemUsers = fetchUsersForOrder(existing.getBuyerId(), existing.getSellerId());
-            Map<String, Object> result = toOrderMap(existing, idemUsers);
+        // 幂等性检查：仅进行中的订单复用；终态（cancelled/timeout/completed）不阻塞重新下单
+        Order active = orderRepo.findActiveByBuyerAndProduct(buyerId, data.getProductId());
+        if (active != null) {
+            Map<Long, User> idemUsers = fetchUsersForOrder(active.getBuyerId(), active.getSellerId());
+            Map<String, Object> result = toOrderMap(active, idemUsers);
             result.put("created", false);
             return result;
         }
+        // 分配不与历史终态订单冲突的幂等键
+        String idempotentKey = resolveIdempotentKey(buyerId, data.getProductId());
 
         // 锁定商品（FOR UPDATE 防并发）
         Product product = productRepo.findByIdForUpdate(data.getProductId());
@@ -173,8 +175,8 @@ public class OrderService {
         try {
             created = orderRepo.create(order);
         } catch (DuplicateKeyException e) {
-            // 并发竞态：另一个请求在 check 和 insert 之间创建了相同幂等键的订单
-            Order concurrent = orderRepo.findByIdempotentKey(idempotentKey);
+            // 并发竞态：另一个请求在 check 和 insert 之间创建了订单（或占用同一幂等键）
+            Order concurrent = orderRepo.findActiveByBuyerAndProduct(buyerId, data.getProductId());
             if (concurrent != null) {
                 log.warn("幂等键冲突（并发）: idempotentKey={}, existingOrderId={}", idempotentKey, concurrent.getId());
                 Map<Long, User> dupUsers = fetchUsersForOrder(concurrent.getBuyerId(), concurrent.getSellerId());
@@ -194,6 +196,27 @@ public class OrderService {
         Map<String, Object> result = toOrderMap(created, orderUsers);
         result.put("created", true);
         return result;
+    }
+
+    /**
+     * 分配不与历史订单冲突的幂等键。
+     *
+     * <p>{@code orders.idempotent_key} 带 UNIQUE 约束。活跃订单已在调用前排除，
+     * 此处仅解决「取消/超时/完成后的终态订单占用基础键，导致无法再次购买同一商品」的问题：
+     * 基础键已占用时递增序号，直到找到未使用的键。
+     */
+    private String resolveIdempotentKey(Long buyerId, Long productId) {
+        String baseKey = buyerId + "_" + productId;
+        if (orderRepo.findByIdempotentKey(baseKey) == null) {
+            return baseKey;
+        }
+        for (int suffix = 2; suffix <= 1000; suffix++) {
+            String candidate = baseKey + "_" + suffix;
+            if (orderRepo.findByIdempotentKey(candidate) == null) {
+                return candidate;
+            }
+        }
+        return baseKey + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
     // ============================================================
